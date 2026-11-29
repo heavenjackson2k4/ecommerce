@@ -87,7 +87,7 @@ class ProductController extends Controller
 
         $products = $query
             ->orderBy('id', 'desc')
-            ->with(['shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
+            ->with(['category', 'shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
             ->paginate(12)->withQueryString();
         if (filled($request->input('search'))) {
             $this->eventService->record(
