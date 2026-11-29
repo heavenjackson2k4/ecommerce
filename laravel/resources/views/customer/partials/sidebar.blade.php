@@ -22,6 +22,15 @@
                     $expandedCategoryIds[] = $selectedNode->id;
                     $selectedNode = $categoriesById->get($selectedNode->parent_id);
                 }
+                $shoeSizes = ['39','40','41','42','43','44','45'];
+                $clothSizes = ['XXS','XS','S','M','L','XL','XXL','XXXL'];
+                $sizeOptions = match ($selectedNode?->slug) {
+                    'giay' => $shoeSizes,
+                    'quan-ao' => $clothSizes,
+                    default => array_merge($shoeSizes, $clothSizes),
+                };
+                $selectedSizes = explode(',', (string) request('sizes', ''));
+                $selectedStudTypes = explode(',', (string) request('stud_types', ''));
             @endphp
             @include('customer.partials.category-tree', [
                 'nodes' => $categoryGroups->get('', collect()),
@@ -64,9 +73,9 @@
     <div>
         <h3 class="font-semibold text-gray-900 mb-3 text-sm sm:text-base">Size</h3>
         <div class="grid grid-cols-4 gap-2 text-sm">
-            @foreach(['39','40','41','42','43','44','45'] as $size)
+            @foreach($sizeOptions as $size)
                 <label class="flex items-center justify-center border border-gray-300 rounded-lg py-1.5 hover:bg-gray-50 cursor-pointer">
-                    <input type="checkbox" name="sizes[]" value="{{ $size }}" class="hidden peer">
+                    <input type="checkbox" name="sizes[]" value="{{ $size }}" class="hidden peer" @checked(in_array($size, $selectedSizes, true))>
                     <span class="peer-checked:text-black text-gray-600">{{ $size }}</span>
                 </label>
             @endforeach
@@ -79,7 +88,7 @@
         <div class="grid grid-cols-3 gap-2 text-sm">
             @foreach(['TF','FG','AG','IC','SG'] as $type)
                 <label class="flex items-center justify-center border border-gray-300 rounded-lg py-1.5 hover:bg-gray-50 cursor-pointer">
-                    <input type="checkbox" name="stud_types[]" value="{{ $type }}" class="hidden peer">
+                    <input type="checkbox" name="stud_types[]" value="{{ $type }}" class="hidden peer" @checked(in_array($type, $selectedStudTypes, true))>
                     <span class="peer-checked:text-black text-gray-600">{{ $type }}</span>
                 </label>
             @endforeach

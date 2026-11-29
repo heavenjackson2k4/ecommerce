@@ -59,17 +59,31 @@ class ProductController extends Controller
             }
         }
 
-        if ($request->has('sizes')) {
-            $sizes = explode(',', $request->sizes);
-            $query->whereHas('variants', function ($q) use ($sizes) {
-                $q->whereIn('size', $sizes);
-            });
-        }
-
-        if ($request->has('stud_types')) {
-            $studTypes = explode(',', $request->stud_types);
-            $query->whereHas('shoesVariants', function ($q) use ($studTypes) {
-                $q->whereIn('stud_type', $studTypes);
+        $sizes = $request->filled('sizes') ? explode(',', $request->sizes) : [];
+        $studTypes = $request->filled('stud_types') ? explode(',', $request->stud_types) : [];
+        if ($sizes || $studTypes) {
+            $query->where(function ($q) use ($sizes, $studTypes) {
+                $q->where(function ($q) use ($sizes, $studTypes) {
+                    $q->where('product_type', 'SHOE')
+                        ->whereHas('shoesVariants', function ($q) use ($sizes, $studTypes) {
+                            $q->where('status', 'active')->where('quantity', '>', 0);
+                            if ($sizes) {
+                                $q->whereIn('size', $sizes);
+                            }
+                            if ($studTypes) {
+                                $q->whereIn('stud_type', $studTypes);
+                            }
+                        });
+                });
+                if ($sizes && !$studTypes) {
+                    $q->orWhere(function ($q) use ($sizes) {
+                        $q->where('product_type', 'CLOTH')
+                            ->whereHas('clothesVariants', function ($q) use ($sizes) {
+                                $q->whereIn('size', $sizes)
+                                    ->where('status', 'active')->where('quantity', '>', 0);
+                            });
+                    });
+                }
             });
         }
 
