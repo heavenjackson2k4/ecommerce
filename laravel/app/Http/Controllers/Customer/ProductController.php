@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\CategoryService;
 use App\Services\RecommendationEventService;
 use App\Services\RecommendationService;
 use App\Services\WishlistService;
@@ -13,15 +14,18 @@ use Illuminate\Http\Request;
 class ProductController extends Controller
 {
     protected WishlistService $wishlistService;
+    protected CategoryService $categoryService;
     protected RecommendationService $recommendationService;
     protected RecommendationEventService $eventService;
 
     public function __construct(
         WishlistService $wishlistService,
+        CategoryService $categoryService,
         RecommendationService $recommendationService,
         RecommendationEventService $eventService,
     ) {
         $this->wishlistService = $wishlistService;
+        $this->categoryService = $categoryService;
         $this->recommendationService = $recommendationService;
         $this->eventService = $eventService;
     }
@@ -33,10 +37,15 @@ class ProductController extends Controller
             $request->user()
         );
 
+        $categories = Category::where('status', 'active')->orderBy('name')->get();
         if ($request->has('category')) {
-            $category = Category::where('slug', $request->category)->first();
+            $category = $categories->firstWhere('slug', $request->category);
             if ($category) {
-                $query->where('category_id', $category->id);
+                $categoryIds = $this->categoryService
+                    ->getActiveChildrenByParentSlug($category->slug, $categories)
+                    ->pluck('id');
+                $categoryIds->push($category->id);
+                $query->whereIn('category_id', $categoryIds);
             }
         }
 
@@ -77,8 +86,9 @@ class ProductController extends Controller
         }
 
         $products = $query
+            ->orderBy('id', 'desc')
             ->with(['shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
-            ->paginate(12);
+            ->paginate(12)->withQueryString();
         if (filled($request->input('search'))) {
             $this->eventService->record(
                 $request,
@@ -92,7 +102,6 @@ class ProductController extends Controller
                 $request->user()?->isCustomer() ? (int) $request->user()->id : null,
             );
         }
-        $categories = Category::where('status', 'active')->get();
         $selectedCategory = $request->category;
 
         return view('customer.products.index', compact('products', 'categories', 'selectedCategory'));

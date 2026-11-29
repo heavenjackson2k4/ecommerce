@@ -10,14 +10,26 @@
                     Tất cả sản phẩm
                 </a>
             </li>
-            @foreach($categories as $category)
-                <li>
-                    <a href="{{ route('products.index', ['category' => $category->slug]) }}" 
-                       class="{{ request('category') == $category->slug ? 'text-black font-medium' : 'text-gray-600 hover:text-black' }}">
-                        {{ $category->name }}
-                    </a>
-                </li>
-            @endforeach
+            @php
+                $categoryGroups = collect($categories)->groupBy('parent_id');
+                $categoriesById = collect($categories)->keyBy('id');
+                $expandedCategoryIds = $categoryGroups->get('', collect())->pluck('id')->all();
+                $selectedNode = collect($categories)->firstWhere('slug', $selectedCategory);
+                if ($selectedNode && $selectedNode->parent_id) {
+                    $selectedNode = $categoriesById->get($selectedNode->parent_id);
+                }
+                while ($selectedNode && !in_array($selectedNode->id, $expandedCategoryIds, true)) {
+                    $expandedCategoryIds[] = $selectedNode->id;
+                    $selectedNode = $categoriesById->get($selectedNode->parent_id);
+                }
+            @endphp
+            @include('customer.partials.category-tree', [
+                'nodes' => $categoryGroups->get('', collect()),
+                'categoryGroups' => $categoryGroups,
+                'expandedCategoryIds' => $expandedCategoryIds,
+                'depth' => 0,
+                'parentName' => null,
+            ])
         </ul>
     </div>
 
