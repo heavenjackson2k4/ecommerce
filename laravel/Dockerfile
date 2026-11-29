@@ -25,7 +25,9 @@ FROM composer:2 AS vendor
 WORKDIR /app
 
 COPY laravel/ ./
-RUN composer install \
+RUN apk add --no-cache linux-headers \
+    && docker-php-ext-install sockets \
+    && composer install \
     --no-dev \
     --no-interaction \
     --no-progress \
@@ -55,6 +57,7 @@ RUN apt-get update \
         mbstring \
         opcache \
         pdo_mysql \
+        sockets \
         xml \
         zip \
     && pecl install redis \
