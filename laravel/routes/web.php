@@ -14,6 +14,8 @@ use App\Http\Controllers\Admin\ClothVariantController;
 use App\Http\Controllers\Customer\CartController;
 use App\Http\Controllers\Customer\OrderController;
 use App\Http\Controllers\Customer\WishlistController;
+use App\Http\Controllers\Customer\RecommendationFeedbackController;
+use App\Http\Controllers\Customer\RecommendationDeliveryController;
 use App\View\Components\Customer\CartMini;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -32,6 +34,17 @@ Route::prefix('customer')->group(function () {
     Route::get('/checkout', [OrderController::class, 'checkout'])->middleware('shopping')->name('checkout');
     Route::post('/checkout', [OrderController::class, 'placeOrder'])->middleware('shopping')->name('checkout.place');
 });
+
+Route::post('/recommendation/events', RecommendationFeedbackController::class)
+    ->middleware('throttle:120,1')
+    ->name('recommendation.events');
+Route::get('/recommendations/pull', RecommendationDeliveryController::class)
+    ->middleware('throttle:60,1')
+    ->name('recommendations.pull');
+Route::post('/customer/products/{product}/rating', [
+    RecommendationFeedbackController::class,
+    'rate',
+])->middleware(['auth', 'role:customer', 'throttle:30,1'])->name('customer.products.rating');
 
 Route::middleware('shopping')->prefix('cart')->group(function () {
     Route::post('/add', [CartController::class, 'add'])->name('api.cart.add');

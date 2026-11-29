@@ -12,13 +12,18 @@ from app.routers.dependencies import (
     get_embedding_service,
     get_vector_store_service,
 )
+from app.routers.service_auth import require_service_token
 from app.schemas.product import ProductSyncRequest, ProductSyncResponse
 from app.services.cache_service import CacheService
 from app.services.embedding_service import EmbeddingService
 from app.services.vector_store_service import VectorStoreService
 from app.utils.logger import logger
 
-router = APIRouter(prefix="/api/v1/products", tags=["products"])
+router = APIRouter(
+    prefix="/api/v1/products",
+    tags=["products"],
+    dependencies=[Depends(require_service_token)],
+)
 settings = get_settings()
 
 
@@ -36,6 +41,8 @@ def _product_payload(product: ProductFeature) -> Dict[str, Any]:
         "stud_types": product.stud_types,
         "silo": product.silo,
         "sleeve_type": product.sleeve_type,
+        "stock_count": product.stock_count,
+        "is_active": product.is_active,
     }
 
 

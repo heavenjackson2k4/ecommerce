@@ -5,15 +5,21 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Services\WishlistService;
+use App\Services\RecommendationEventService;
+use App\Services\RecommendationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\DB;
 
 class WishlistController extends Controller
 {
-    public function __construct(protected WishlistService $wishlistService)
-    {
+    public function __construct(
+        protected WishlistService $wishlistService,
+        protected RecommendationEventService $eventService,
+        protected RecommendationService $recommendationService,
+    ) {
     }
 
     public function index(Request $request): View
@@ -32,7 +38,22 @@ class WishlistController extends Controller
 
     public function store(Request $request, Product $product): RedirectResponse
     {
-        $created = $this->wishlistService->add($request->user(), $product);
+        $created = DB::transaction(function () use ($request, $product) {
+            $created = $this->wishlistService->add($request->user(), $product);
+            if ($created) {
+                $this->eventService->record(
+                    $request,
+                    'wishlist.added',
+                    [
+                        'product_id' => (int) $product->id,
+                        'product' => $this->recommendationService->productSnapshot($product),
+                    ],
+                    (int) $request->user()->id,
+                );
+            }
+
+            return $created;
+        });
 
         return redirect()->back()->with(
             'success',
@@ -44,7 +65,22 @@ class WishlistController extends Controller
 
     public function destroy(Request $request, Product $product): RedirectResponse
     {
-        $removed = $this->wishlistService->remove($request->user(), $product);
+        $removed = DB::transaction(function () use ($request, $product) {
+            $removed = $this->wishlistService->remove($request->user(), $product);
+            if ($removed) {
+                $this->eventService->record(
+                    $request,
+                    'wishlist.removed',
+                    [
+                        'product_id' => (int) $product->id,
+                        'product' => $this->recommendationService->productSnapshot($product),
+                    ],
+                    (int) $request->user()->id,
+                );
+            }
+
+            return $removed;
+        });
 
         return redirect()->back()->with(
             'success',

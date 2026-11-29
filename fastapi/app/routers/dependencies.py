@@ -20,6 +20,10 @@ def get_embedding_service(request: Request) -> EmbeddingService:
     return service
 
 
+def get_optional_embedding_service(request: Request) -> EmbeddingService | None:
+    return request.app.state.embedding_service
+
+
 def get_llm_service(request: Request) -> LLMService:
     service = request.app.state.llm_service
     if service is None:
@@ -28,6 +32,10 @@ def get_llm_service(request: Request) -> LLMService:
             detail="Recommendation ranking is unavailable; configure GEMINI_API_KEY.",
         )
     return service
+
+
+def get_optional_llm_service(request: Request) -> LLMService | None:
+    return request.app.state.llm_service
 
 
 def get_vector_store_service(request: Request) -> VectorStoreService:

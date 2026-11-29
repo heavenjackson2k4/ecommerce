@@ -5,11 +5,16 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user_interaction import UserInteraction
 from app.routers.dependencies import get_cache_service
+from app.routers.service_auth import require_service_token
 from app.schemas.interaction import InteractionCreate, InteractionResponse
 from app.services.cache_service import CacheService
 from app.utils.logger import logger
 
-router = APIRouter(prefix="/api/v1/interactions", tags=["interactions"])
+router = APIRouter(
+    prefix="/api/v1/interactions",
+    tags=["interactions"],
+    dependencies=[Depends(require_service_token)],
+)
 
 
 @router.post("", response_model=InteractionResponse, status_code=201)
@@ -37,7 +42,9 @@ async def create_interaction(
             detail="Interaction could not be saved.",
         ) from exc
 
-    await cache.delete_pattern(f"recommendations:personalized:{request.user_id}:*")
+    await cache.delete_pattern(
+        f"recommendations:gemini:personalized:{request.user_id}:*"
+    )
     return InteractionResponse(
         success=True,
         message="Interaction recorded successfully.",

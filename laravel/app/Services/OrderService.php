@@ -10,6 +10,7 @@ use App\Models\ShoesVariant;
 use App\Jobs\SendOrderNotificationJob;
 use App\Events\OrderStatusUpdated;
 use DomainException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -23,8 +24,20 @@ class OrderService
     private const MAX_ORDER_AMOUNT_CENTS = 999999999999;
 
     protected CartService $cartService;
-    public function __construct(CartService $cartService){
+    protected RecommendationEventService $recommendationEvents;
+    protected RecommendationService $recommendations;
+    protected Request $request;
+
+    public function __construct(
+        CartService $cartService,
+        RecommendationEventService $recommendationEvents,
+        RecommendationService $recommendations,
+        Request $request,
+    ) {
         $this->cartService = $cartService;
+        $this->recommendationEvents = $recommendationEvents;
+        $this->recommendations = $recommendations;
+        $this->request = $request;
     }
 
     public function getCheckoutSummary(): array
@@ -72,6 +85,29 @@ class OrderService
             $order->items()->createMany($summary['orderItems']);
             $cart->items()->whereIn('id', $cart->items->modelKeys())->delete();
             $cart->update(['total' => 0]);
+
+            $order->load([
+                'items.product.category',
+                'items.product.shoe',
+                'items.product.cloth',
+                'items.product.shoesVariants',
+                'items.product.clothesVariants',
+            ]);
+            $this->recommendationEvents->record(
+                $this->request,
+                'order.placed',
+                [
+                    'order_id' => (int) $order->id,
+                    'items' => $order->items->map(fn ($item) => [
+                        'product_id' => (int) $item->product_id,
+                        'quantity' => (int) $item->quantity,
+                        'product' => $item->product
+                            ? $this->recommendations->productSnapshot($item->product)
+                            : null,
+                    ])->all(),
+                ],
+                (int) $user->id,
+            );
 
             // SendOrderNotificationJob::dispatch($order);
             return $order->load('items');

@@ -124,9 +124,18 @@ document.addEventListener('click', function(e) {
 
 
 
-@props(['product'])
+@props([
+    'product',
+    'recommendationReason' => null,
+    'trackRecommendation' => false,
+])
 
-<div class="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow duration-300 overflow-hidden group">
+<div
+    class="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow duration-300 overflow-hidden group"
+    @if($trackRecommendation)
+        data-recommendation-product="{{ $product->id }}"
+    @endif
+>
     @php
         $productDetail = $product->product_type === 'SHOE' ? $product->shoe : $product->cloth;
         $primaryImage = $productDetail?->primary_image;
@@ -168,19 +177,49 @@ document.addEventListener('click', function(e) {
         );
     @endphp
 
-    <a href="{{ route('products.show', $product->slug) }}" class="block">
+    <a
+        href="{{ route('products.show', $product->slug) }}"
+        class="block"
+        @if($trackRecommendation)
+            data-recommendation-click="{{ $product->id }}"
+        @endif
+    >
         <div class="aspect-square bg-gray-100 flex items-center justify-center relative overflow-hidden">
             <img src="{{ $imageUrl }}" alt="{{ $product->name }}" class="w-full h-full object-cover">
         </div>
     </a>
     
     <div class="p-3 sm:p-4">
-        <a href="{{ route('products.show', $product->slug) }}" class="block">
+        <a
+            href="{{ route('products.show', $product->slug) }}"
+            class="block"
+            @if($trackRecommendation)
+                data-recommendation-click="{{ $product->id }}"
+            @endif
+        >
             <h3 class="text-xs sm:text-sm font-semibold text-gray-900 hover:text-black line-clamp-2 min-h-[2.5rem]">{{ $product->name }}</h3>
         </a>
+        @if($product->category)
+            <p class="mt-1 text-xs text-gray-500">{{ $product->category->name }}</p>
+        @endif
         <div class="mt-2">
             <span class="text-sm sm:text-lg font-bold text-gray-900">{{ number_format($product->base_price, 0, ',', '.') }} đ</span>
         </div>
+        @if($recommendationReason)
+            <p class="mt-2 text-xs text-gray-600">{{ $recommendationReason }}</p>
+        @endif
+        @php
+            $colors = $availableVariants->pluck('color')->filter()->unique()->values();
+        @endphp
+        @if($colors->isNotEmpty())
+            <p class="mt-1 text-xs text-gray-500">Màu: {{ $colors->implode(', ') }}</p>
+        @endif
+        <p class="mt-1 text-xs {{ $availableVariants->isNotEmpty() ? 'text-green-700' : 'text-red-600' }}">
+            {{ $availableVariants->isNotEmpty() ? 'Còn hàng' : 'Hết hàng' }}
+            @if($availableVariants->isNotEmpty())
+                · {{ $availableVariants->pluck('size')->filter()->unique()->implode(', ') }}
+            @endif
+        </p>
         @if(auth()->guest() || auth()->user()->isCustomer())
         <div class="mt-3 flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
             @if($availableVariants->isNotEmpty())

@@ -68,16 +68,41 @@ class VectorStoreService:
         vector: List[float],
         limit: int = 20,
         exclude_ids: Optional[List[int]] = None,
+        category_id: Optional[int] = None,
+        min_price: Optional[float] = None,
+        max_price: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """Tìm các sản phẩm có vector tương tự."""
         try:
-            query_filter = None
-            if exclude_ids:
-                query_filter = qdrant_models.Filter(
-                    must_not=[
-                        qdrant_models.HasIdCondition(has_id=exclude_ids),
-                    ]
+            must = [
+                qdrant_models.FieldCondition(
+                    key="is_active",
+                    match=qdrant_models.MatchValue(value=True),
+                ),
+                qdrant_models.FieldCondition(
+                    key="stock_count",
+                    range=qdrant_models.Range(gt=0),
                 )
+            ]
+            if category_id is not None:
+                must.append(
+                    qdrant_models.FieldCondition(
+                        key="category_id",
+                        match=qdrant_models.MatchValue(value=category_id),
+                    )
+                )
+            if min_price is not None or max_price is not None:
+                must.append(
+                    qdrant_models.FieldCondition(
+                        key="base_price",
+                        range=qdrant_models.Range(gte=min_price, lte=max_price),
+                    )
+                )
+
+            must_not = []
+            if exclude_ids:
+                must_not.append(qdrant_models.HasIdCondition(has_id=exclude_ids))
+            query_filter = qdrant_models.Filter(must=must, must_not=must_not)
 
             result = await self.client.search(
                 collection_name=self.collection,

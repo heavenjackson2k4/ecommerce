@@ -35,4 +35,19 @@ return [
         ],
     ],
 
+    'fastapi' => [
+        'url' => env('FASTAPI_BASE_URL', 'http://127.0.0.1:8001'),
+        'token' => env('FASTAPI_SERVICE_TOKEN'),
+    ],
+
+    'recommendation_broker' => [
+        'host' => env('RABBITMQ_HOST', '127.0.0.1'),
+        'port' => env('RABBITMQ_PORT', 5672),
+        'user' => env('RABBITMQ_USER', 'guest'),
+        'password' => env('RABBITMQ_PASSWORD', 'guest'),
+        'vhost' => env('RABBITMQ_VHOST', '/'),
+        'exchange' => env('RECOMMENDATION_EVENTS_EXCHANGE', 'ecommerce.events'),
+        'queue' => env('RECOMMENDATION_EVENTS_QUEUE', 'recommendation_events'),
+    ],
+
 ];

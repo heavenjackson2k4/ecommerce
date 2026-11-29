@@ -15,6 +15,108 @@ FastAPI supports Redis username/password and TLS (`REDIS_SSL`), plus Qdrant API 
 
 FastAPI uses the Gemini Developer API for chat ranking and embeddings. Set `GEMINI_API_KEY` and use the Gemini model names in the FastAPI environment file. Gemini embeddings are stored in the `products_gemini` Qdrant collection by default; do not mix vectors created by a different embedding model in the same collection. After changing embedding models, re-sync products to generate new vectors.
 
+Laravel calls FastAPI over the internal service URL with the `X-Service-Token` header. Set the same strong random value in Laravel's `FASTAPI_SERVICE_TOKEN` and FastAPI's `SERVICE_API_TOKEN`; do not expose this token to browser code. In Compose, use `http://fastapi:8001` for Laravel's base URL. On local development, use `http://127.0.0.1:8001`.
+
+## Recommendation event workflow
+
+### Stage 1 — User interaction
+
+- **Participants:** browser, Laravel web routes, identity middleware.
+- **Input:** product view/scroll, cart add/update/remove, search, wishlist add/remove, checkout start/order placement, rating, and recommendation impression/click.
+- **Processing:** authenticated events use the server-authenticated customer ID. Guests receive a random, encrypted `anonymous_id` cookie and a Laravel `session_id`. Product views and sampled scrolls are weak signals; cart, wishlist, checkout, rating, and purchase are stronger signals. The browser never supplies a trusted user ID.
+- **Output:** a normalized event type and business payload.
+- **Reliability:** events are queued only after the relevant business write succeeds. Scroll capture is one sampled event per product page; recommendation impressions are observed once when a card becomes visible.
+
+### Stage 2 — Core event emission
+
+- **Participants:** Laravel controllers/services, `recommendation_outbox`, queue worker.
+- **Input:** the interaction and its user/session/anonymous identity.
+- **Processing:** Laravel stores `event_id`, `type`, UTC `timestamp`, `user_id`, `session_id`, `anonymous_id`, `payload`, and `version` in the same DB transaction as cart, wishlist, or order changes. The after-commit job publishes to RabbitMQ; a scheduled scanner requeues unpublished or stale outbox records.
+- **Output:** a versioned event envelope ready for the broker.
+- **Reliability:** the outbox UUID is unique. Queue retry/backoff plus the scheduled scanner cover transient outages. Delivery is at least once: a publish followed by a crash before `published_at` may redeliver, so consumers must deduplicate by `event_id`.
+
+### Stage 3 — Message transport
+
+- **Participants:** Laravel publisher, RabbitMQ topic exchange `ecommerce.events`, durable `recommendation_events` queue, retry queue, and `recommendation_events.dlq`.
+- **Input:** persistent JSON messages routed by event type (for example `cart.added` and `order.placed`).
+- **Processing:** RabbitMQ holds messages while FastAPI is offline. Failed consumer messages are retried up to five times with a TTL delay, then sent to the DLQ. Main-queue messages have a one-day TTL; DLQ messages are retained for 30 days.
+- **Output:** ordered messages to the FastAPI consumer.
+- **Reliability:** publisher confirms, durable exchange/queues, persistent messages, and consumer acknowledgements after DB commit. A single consumer preserves main-queue delivery order except where delayed retries allow later events to pass. Horizontal consumers may also reorder one user's events. DLQ messages need inspection and deliberate replay.
+
+### Stage 4 — FastAPI consume and recommendation pipeline
+
+- **Participants:** RabbitMQ consumer, FastAPI event/inbox models, SQLAlchemy, MySQL, Qdrant, Gemini, Redis, recommendation API.
+- **Input:** a versioned RabbitMQ event and its optional product snapshot.
+
+1. Validate the Pydantic event envelope and deduplicate through the unique `interaction_events.event_id`.
+2. Enrich from recent authenticated/anonymous events and the synchronized product feature data. Session and identity are retained for guest history.
+3. Retrieve Qdrant candidates using vector similarity with category, price-range, active-product, and positive-stock filters.
+4. Exclude duplicates and interacted/purchased products; rerank candidates with existing Gemini ranking rules.
+5. Use Gemini for concise explanations when configured. If Gemini/Qdrant retrieval is unavailable, use popular in-stock feature records; Laravel also keeps its related-product fallback.
+6. Persist the recommendation rows with identity, context, score, and ten-minute expiry.
+7. This version uses pull delivery, so it does not publish recommendation-result events back to Laravel. A Reverb/WebSocket push path can be added separately if a real-time client update is required.
+
+- **Output:** deduplicated behavior history, product features/vectors, and cached/persisted recommendation items. The consumer persists behavior; the retrieval/ranking steps run when Laravel pulls recommendations.
+- **Reliability:** the consumer ACKs only after the inbox and authenticated interaction writes commit. Redis cache keys are invalidated after new behavior. Schema-invalid events go directly to DLQ; processing failures use the bounded retry queue.
+
+### Stage 5 — Core delivery
+
+- **Participants:** Laravel `RecommendationService`, FastAPI pull API, Redis, product models and Blade views.
+- **Input:** personalized or similar-product request for the current customer/guest.
+- **Processing:** Laravel requests up to four items; FastAPI caches results for ten minutes. After checkout, the order response returns only a seed product ID and the browser separately calls `GET /recommendations/pull`. Laravel hydrates IDs against active products, images, variants, stock, and category data before rendering. If RAG is unavailable or has no usable result, checkout falls back to up to four recently created, active, in-stock products from the seed product's category; product detail retains its related-product fallback.
+- **Output:** full product cards with image, name, category, price, color/size, stock, and explanation.
+- **Reliability:** recommendations do not participate in the cart/order transaction. FastAPI calls have short timeouts; a recommendation outage does not undo a successful shopping action. Pull results can be stale until the event consumer invalidates their cache.
+
+### Stage 6 — Feedback loop
+
+- **Participants:** recommendation cards in Laravel, feedback route, outbox, RabbitMQ, FastAPI.
+- **Input:** `recommendation.impressed` and `recommendation.clicked` events; authenticated product ratings can be sent to `POST /customer/products/{product}/rating`.
+- **Processing:** feedback goes through the same outbox and deduplication path and informs future ranking.
+- **Output:** measurable impression, click, and rating signals.
+- **Reliability:** feedback requests are CSRF-protected and throttled. The rating route records recommendation feedback; this repository does not yet have a separate product-review domain/table.
+
+### Run the event pipeline locally (Windows)
+
+Use the existing local MySQL/Redis/Qdrant services and a local RabbitMQ broker. If RabbitMQ is not already running, one option is:
+
+```powershell
+docker run -d --name ecommerce-rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management
+```
+
+Set matching RabbitMQ host, port, username, password, vhost, queue, and exchange values in Laravel and FastAPI `.env` files. For Docker RabbitMQ, create a non-guest user for host clients and grant it access to the chosen vhost; the built-in `guest` account is restricted to localhost by default. Set the same internal service token in Laravel and FastAPI. Keep actual credentials in `.env`, not `.env.example`.
+
+For an existing FastAPI database, apply `fastapi/sql/upgrade_recommendation_events.sql` once. For a new database, create the mapped tables from `C:\ecommerce-project\fastapi`:
+
+```powershell
+python -c "from app.database import Base, engine; import app.models; Base.metadata.create_all(bind=engine)"
+```
+
+Then run the Laravel migration:
+
+```powershell
+Set-Location C:\ecommerce-project\laravel
+php artisan migrate
+php artisan recommendations:sync-catalog
+```
+
+The catalog command creates outbox events for active and inactive products; keep the Laravel queue worker running so FastAPI can populate product features and Qdrant vectors. Run it again after bulk catalog or inventory imports.
+
+Run each process in a separate terminal:
+
+```powershell
+# Laravel, from C:\ecommerce-project\laravel
+php artisan queue:work database --queue=recommendations --tries=10
+php artisan schedule:work
+
+# FastAPI, from C:\ecommerce-project\fastapi
+uvicorn app.main:app --host 127.0.0.1 --port 8001
+python -m app.workers.event_consumer
+```
+
+The queue worker publishes the outbox to RabbitMQ; the FastAPI consumer must run separately from Uvicorn. Verify by viewing a product, adding/removing a cart item, searching, adding/removing a wishlist item, and placing an order; then check `recommendation_outbox.published_at`, FastAPI's `interaction_events`, RabbitMQ's queue/DLQ, and the cards rendered on the product/checkout page.
+
+To replay an outbox event after correcting a transient processing issue, run `php artisan recommendations:replay-event <event_id>` from the Laravel directory. It republishes the original event ID; FastAPI's inbox dedupe prevents duplicate interactions if the original was already committed.
+
 ## Build and start
 
 Build and publish immutable images from CI using the release's `IMAGE_PREFIX` and `IMAGE_TAG`. On the VPS, authenticate to the registry and run these commands from the repository root:
@@ -35,13 +137,19 @@ Apply Laravel migrations after the external database is ready:
 docker compose --env-file .env.production run --rm laravel php artisan migrate --force
 ```
 
-FastAPI currently has SQLAlchemy models but no migration framework. For a first install, create its mapped tables with:
+For an existing FastAPI database, apply `fastapi/sql/upgrade_recommendation_events.sql` once. For a first install, create its mapped tables with:
 
 ```sh
 docker compose --env-file .env.production run --rm fastapi python -c "from app.database import Base, engine; import app.models; Base.metadata.create_all(bind=engine)"
 ```
 
-For ongoing schema changes, introduce and run a migration tool (for example Alembic) rather than relying on `create_all`.
+After deploying the new worker services, seed the product snapshot outbox so Qdrant receives catalog features and stock:
+
+```sh
+docker compose --env-file .env.production run --rm laravel php artisan recommendations:sync-catalog
+```
+
+For ongoing FastAPI schema changes, introduce and run a migration tool (for example Alembic) rather than relying on `create_all`.
 
 The website is served at `https://APP_DOMAIN`; FastAPI is reverse-proxied under `https://APP_DOMAIN/ai/` (for example `/ai/api/v1/health/db`), and Reverb WebSockets use the same domain. App containers have no published host ports.
 

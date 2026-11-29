@@ -15,6 +15,8 @@ class ProductSyncRequest(BaseModel):
     stud_types: Optional[List[str]] = None
     silo: Optional[str] = None
     sleeve_type: Optional[str] = None
+    stock_count: int = Field(default=0, ge=0)
+    is_active: bool = True
 
 
 class ProductSyncResponse(BaseModel):

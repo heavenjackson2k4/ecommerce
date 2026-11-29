@@ -54,6 +54,7 @@ class ProductController extends Controller{
         {
             $categories = $this->categoryService->getActiveChildrenByParentSlug(self::SHOE_CATEGORY_PARENT_SLUG);
             $studTypes = self::SHOE_STUD_TYPES;
+            // dd($categories);
 
             return view('admin.nhap-giay', compact('categories', 'studTypes'));
         }

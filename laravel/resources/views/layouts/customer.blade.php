@@ -22,6 +22,8 @@
             @yield('content')
         </main>
 
+        @stack('before-footer')
+
         <!-- Footer -->
         @include('customer.partials.footer')
     </div>

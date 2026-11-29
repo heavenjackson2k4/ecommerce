@@ -35,7 +35,11 @@ class Settings(BaseSettings):
     RABBITMQ_PORT: int
     RABBITMQ_USER: str
     RABBITMQ_PASSWORD: str
+    RABBITMQ_VHOST: str
     RABBITMQ_QUEUE: str
+    RABBITMQ_EXCHANGE: str
+    RABBITMQ_RETRY_EXCHANGE: str
+    RABBITMQ_DLX: str
 
     # Qdrant
     QDRANT_HOST: str
@@ -53,6 +57,9 @@ class Settings(BaseSettings):
     # Laravel
     LARAVEL_API_URL: str
     LARAVEL_API_TOKEN: str
+
+    # Internal Laravel-to-FastAPI authentication
+    SERVICE_API_TOKEN: str
 
     @property
     def database_url(self) -> URL:
@@ -80,7 +87,12 @@ class Settings(BaseSettings):
 
     @property
     def rabbitmq_url(self) -> str:
-        return f"amqp://{self.RABBITMQ_USER}:{self.RABBITMQ_PASSWORD}@{self.RABBITMQ_HOST}:{self.RABBITMQ_PORT}/"
+        user = quote(self.RABBITMQ_USER, safe="")
+        password = quote(self.RABBITMQ_PASSWORD, safe="")
+        return (
+            f"amqp://{user}:{password}@{self.RABBITMQ_HOST}:"
+            f"{self.RABBITMQ_PORT}/{quote(self.RABBITMQ_VHOST, safe='')}"
+        )
 
     model_config = SettingsConfigDict(
         env_file=(ENV_DIR / ".env.example", ENV_DIR / ".env"),

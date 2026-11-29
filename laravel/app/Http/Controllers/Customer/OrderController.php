@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
-use App\Services\ProductService;
 use App\Services\OrderService;
+use App\Services\ProductService;
 use DomainException;
 use Exception;
 use Illuminate\Http\Request;
@@ -17,9 +17,10 @@ class OrderController extends Controller
 
     protected OrderService $orderService;
     protected ProductService $productService;
-
-    public function __construct(OrderService $orderService, ProductService $productService)
-    {
+    public function __construct(
+        OrderService $orderService,
+        ProductService $productService,
+    ) {
         $this->orderService = $orderService;
         $this->productService = $productService;
     }
@@ -30,6 +31,16 @@ class OrderController extends Controller
         } catch (DomainException $exception) {
             return redirect()->route('cart.index')->with('error', $exception->getMessage());
         }
+
+        app(\App\Services\RecommendationEventService::class)->record(
+            request(),
+            'checkout.started',
+            [
+                'product_ids' => $summary['cart']->items->pluck('product_id')->unique()->values()->all(),
+                'item_count' => $summary['cart']->items->sum('quantity'),
+            ],
+            request()->user()?->isCustomer() ? (int) request()->user()->id : null,
+        );
 
         $checkoutData = session('checkout.form', []);
         return view('customer.checkout.index', [
@@ -83,6 +94,7 @@ class OrderController extends Controller
                     'message' => 'Đặt hàng thành công!',
                     'order_code' => $order->order_code,
                     'order_id' => $order->id,
+                    'recommendation_seed_product_id' => (int) ($order->items->first()?->product_id ?? 0) ?: null,
                 ]);
 
         } catch (DomainException $exception) {

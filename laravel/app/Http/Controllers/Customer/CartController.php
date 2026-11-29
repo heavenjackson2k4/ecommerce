@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Services\CartService;
 use App\Services\ProductService;
+use App\Services\RecommendationEventService;
+use App\Services\RecommendationService;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -17,10 +20,19 @@ class CartController extends Controller
     //
     protected CartService $cartService;
     protected ProductService $productService;
+    protected RecommendationService $recommendationService;
+    protected RecommendationEventService $eventService;
 
-    public function __construct(CartService $cartService, ProductService $productService){
+    public function __construct(
+        CartService $cartService,
+        ProductService $productService,
+        RecommendationService $recommendationService,
+        RecommendationEventService $eventService,
+    ) {
         $this->cartService =  $cartService;
         $this->productService = $productService;
+        $this->recommendationService = $recommendationService;
+        $this->eventService = $eventService;
     }
 
     // hien thi trang gio hang
@@ -108,15 +120,30 @@ class CartController extends Controller
         try {
             $data = $validator->validated();
             $product = Product::where('status', 'active')->findOrFail($data['product_id']);
-            $cart = $this->cartService->addItem($product, $data);
+            $cart = DB::transaction(function () use ($request, $product, $data) {
+                $cart = $this->cartService->addItem($product, $data);
+                $this->eventService->record(
+                    $request,
+                    'cart.added',
+                    [
+                        'product_id' => (int) $product->id,
+                        'product' => $this->recommendationService->productSnapshot($product),
+                        'quantity' => (int) $data['quantity'],
+                        'variant_id' => (int) $data['variant_id'],
+                    ],
+                    $request->user()?->isCustomer() ? (int) $request->user()->id : null,
+                );
+
+                return $cart;
+            });
             $cartCount = $cart->items->sum('quantity');
             $cartTotal = $cart->items->sum(fn ($item) => $item->price * $item->quantity);
-
             return response()->json([
                 'success' => true,
                 'message' => 'Đã thêm vào giỏ hàng',
                 'cart_count' => $cartCount,
                 'cart_total' => $cartTotal,
+                'recommendations' => [],
             ]);
         } catch (ValidationException $e) {
             return response()->json([
@@ -142,60 +169,89 @@ class CartController extends Controller
         }
     }
 
-    public function update(Request $request){
+    public function update(Request $request)
+    {
         $validator = Validator::make($request->all(), [
-            'item_id'=>'required|string',
+            'item_id' => 'required|string',
             'quantity' => 'required|integer|min:1',
         ]);
 
-        if($validator->fails()){
+        if ($validator->fails()) {
             return response()->json([
-                'success'=>false,
-                'errors'=>$validator->errors(),
-            ],422);
+                'success' => false,
+                'errors' => $validator->errors(),
+            ], 422);
         }
 
-        try{
+        try {
+            $cartItem = $this->cartService->getCart()->items->firstWhere('id', $request->item_id);
+            DB::transaction(function () use ($request, $cartItem) {
+                $this->cartService->updateQuantity($request->item_id, $request->quantity);
+                if ($cartItem?->product) {
+                    $this->eventService->record(
+                        $request,
+                        'cart.updated',
+                        [
+                            'product_id' => (int) $cartItem->product_id,
+                            'product' => $this->recommendationService->productSnapshot($cartItem->product),
+                            'quantity' => (int) $request->quantity,
+                        ],
+                        $request->user()?->isCustomer() ? (int) $request->user()->id : null,
+                    );
+                }
+            });
+            $cartCount = $this->cartService->getCartCount();
+            $cartTotal = $this->cartService->getCartTotal();
 
-        $this->cartService->updateQuantity($request->item_id, $request->quantity);
-        $cartCount = $this->cartService->getCartCount();
-        $cartTotal = $this->cartService->getCartTotal();
-
-        return response()->json([
-            'success'=>true,
-            'cart_count'=>$cartCount,
-            'cart_total'=>$cartTotal
-        ]);
-
-        }catch(ValidationException $e){
             return response()->json([
-                'success'=>false,
-                'message'=>collect($e->errors())->flatten()->first(),
-                'errors'=>$e->errors(),
-            ],422);
-        }catch(Exception $e){
+                'success' => true,
+                'cart_count' => $cartCount,
+                'cart_total' => $cartTotal,
+            ]);
+        } catch (ValidationException $e) {
             return response()->json([
-                'success'=>false,
-                'message'=>$e->getMessage()
-            ],500);
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first(),
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 500);
         }
     }
 
-    public function remove(Request $request){
+    public function remove(Request $request)
+    {
         $validator = Validator::make($request->all(), [
-            'item_id'=>'required|string'
+            'item_id' => 'required|string',
         ]);
 
-        if($validator->fails()){
+        if ($validator->fails()) {
             return response()->json([
                 'success' => false,
-                'errors' => $validator->errors()
-            ],422);
+                'errors' => $validator->errors(),
+            ], 422);
         }
 
-        try{
-
-            $this->cartService->removeItem($request->item_id);
+        try {
+            $cartItem = $this->cartService->getCart()->items->firstWhere('id', $request->item_id);
+            DB::transaction(function () use ($request, $cartItem) {
+                $this->cartService->removeItem($request->item_id);
+                if ($cartItem?->product) {
+                    $this->eventService->record(
+                        $request,
+                        'cart.removed',
+                        [
+                            'product_id' => (int) $cartItem->product_id,
+                            'product' => $this->recommendationService->productSnapshot($cartItem->product),
+                            'quantity' => (int) $cartItem->quantity,
+                        ],
+                        $request->user()?->isCustomer() ? (int) $request->user()->id : null,
+                    );
+                }
+            });
             $cartCount = $this->cartService->getCartCount();
             $cartTotal = $this->cartService->getCartTotal();
 
@@ -205,14 +261,12 @@ class CartController extends Controller
                 'cart_total' => $cartTotal,
             ]);
 
-        }catch(Exception $e){
+        } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage()
+                'message' => $e->getMessage(),
             ], 500);
         }
-
-
     }
 
     public function count(){

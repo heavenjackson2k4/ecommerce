@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Cart;
+use App\Console\Commands\DispatchRecommendationOutbox;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -19,3 +20,4 @@ Artisan::command('carts:prune-guests', function () {
 })->purpose('Delete expired guest carts');
 
 Schedule::command('carts:prune-guests')->dailyAt('02:00')->withoutOverlapping();
+Schedule::command(DispatchRecommendationOutbox::class)->everyMinute()->withoutOverlapping();

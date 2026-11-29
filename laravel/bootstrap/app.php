@@ -6,6 +6,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\CheckRole;
 use App\Http\Middleware\CheckApiRole;
 use App\Http\Middleware\CheckShoppingAccess;
+use App\Http\Middleware\EnsureAnonymousIdentity;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -17,6 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         //
+        $middleware->web(append: [
+            EnsureAnonymousIdentity::class,
+        ]);
         $middleware->alias([
             'role' => CheckRole::class,
             'api.role' => CheckApiRole::class,

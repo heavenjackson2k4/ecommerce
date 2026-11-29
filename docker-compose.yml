@@ -97,11 +97,33 @@ services:
       - php
       - artisan
       - queue:work
-      - rabbitmq
-      - --queue=order-status,default
-      - --sleep=1
-      - --tries=3
-      - --timeout=90
+      - database
+      - --queue=order-status,recommendations,default
+      - --sleep=2
+      - --tries=10
+      - --timeout=120
+      - --no-interaction
+    depends_on:
+      laravel:
+        condition: service_healthy
+    networks:
+      - app-network
+    logging: *default-logging
+
+  laravel-scheduler:
+    image: ${IMAGE_PREFIX:?Set IMAGE_PREFIX in .env.production}/laravel:${IMAGE_TAG:?Set IMAGE_TAG in .env.production}
+    restart: unless-stopped
+    init: true
+    user: www-data
+    env_file:
+      - ./deploy/laravel.env.production
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    command:
+      - php
+      - artisan
+      - schedule:work
       - --no-interaction
     depends_on:
       laravel:
@@ -164,6 +186,23 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    networks:
+      - app-network
+    logging: *default-logging
+
+  fastapi-event-worker:
+    image: ${IMAGE_PREFIX:?Set IMAGE_PREFIX in .env.production}/fastapi:${IMAGE_TAG:?Set IMAGE_TAG in .env.production}
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ./deploy/fastapi.env.production
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+    command:
+      - python
+      - -m
+      - app.workers.event_consumer
     networks:
       - app-network
     logging: *default-logging

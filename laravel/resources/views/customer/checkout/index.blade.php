@@ -115,11 +115,23 @@
     </div>
 </div>
 
+@push('before-footer')
+<section id="checkout-recommendations" class="hidden border-t border-gray-200 bg-gray-50 py-8 sm:py-10">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6">
+        <h2 class="text-xl font-bold text-gray-900 sm:text-2xl">Có thể bạn cũng thích</h2>
+        <p class="mt-1 text-sm text-gray-600">Một số sản phẩm được chọn dành cho bạn.</p>
+        <div id="checkout-recommendations-grid" class="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"></div>
+    </div>
+</section>
+@endpush
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('checkout-form');
     const submitBtn = document.getElementById('place-order-btn');
     const messageDiv = document.getElementById('order-message');
+    const recommendationSection = document.getElementById('checkout-recommendations');
+    const recommendationGrid = document.getElementById('checkout-recommendations-grid');
     const wasAuthenticated = @json(Auth::check());
 
     function showSessionExpiredMessage() {
@@ -200,13 +212,136 @@ document.addEventListener('DOMContentLoaded', function() {
                     Mã đơn hàng: <strong>${data.order_code}</strong>
                 `;
                 messageDiv.classList.remove('hidden');
+
+                const renderRecommendationCards = recommendations => {
+                    if (!Array.isArray(recommendations) || recommendations.length === 0) return;
+                    recommendationGrid.replaceChildren();
+                    const productUrlTemplate = @json(route('products.show', ['slug' => '__PRODUCT_SLUG__']));
+                    const feedbackUrl = @json(route('recommendation.events'));
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+                    const sendFeedback = (type, productId) => {
+                        fetch(feedbackUrl, {
+                            method: 'POST',
+                            keepalive: true,
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': csrfToken,
+                            },
+                            body: JSON.stringify({ type, product_id: Number(productId) }),
+                        }).catch(error => console.warn('Recommendation feedback was not recorded.', error));
+                    };
+                    const observer = 'IntersectionObserver' in window
+                        ? new IntersectionObserver(entries => {
+                            entries.forEach(entry => {
+                                if (!entry.isIntersecting) return;
+                                sendFeedback('recommendation.impressed', entry.target.dataset.productId);
+                                observer.unobserve(entry.target);
+                            });
+                        }, { threshold: 0.25 })
+                        : null;
+                    recommendations.forEach(item => {
+                        if (!item || typeof item.slug !== 'string' || typeof item.name !== 'string'
+                            || !Number.isInteger(Number(item.product_id))) return;
+                        const card = document.createElement('article');
+                        card.dataset.productId = String(item.product_id);
+                        card.className = 'overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm';
+                        const link = document.createElement('a');
+                        link.dataset.recommendationClick = String(item.product_id);
+                        link.href = productUrlTemplate.replace(
+                            '__PRODUCT_SLUG__',
+                            encodeURIComponent(item.slug)
+                        );
+                        const image = document.createElement('img');
+                        image.src = typeof item.image === 'string'
+                            ? item.image
+                            : @json(asset('images/placeholder.jpg'));
+                        image.alt = item.name;
+                        image.loading = 'lazy';
+                        image.className = 'aspect-square w-full object-cover bg-gray-100';
+                        link.appendChild(image);
+                        card.appendChild(link);
+
+                        const details = document.createElement('div');
+                        details.className = 'p-3';
+                        const name = document.createElement('a');
+                        name.href = link.href;
+                        name.dataset.recommendationClick = String(item.product_id);
+                        name.className = 'font-semibold text-sm text-gray-900';
+                        name.textContent = item.name;
+                        details.appendChild(name);
+                        if (typeof item.category === 'string' && item.category !== '') {
+                            const category = document.createElement('p');
+                            category.className = 'mt-1 text-xs text-gray-500';
+                            category.textContent = item.category;
+                            details.appendChild(category);
+                        }
+                        const price = document.createElement('p');
+                        price.className = 'mt-2 font-bold';
+                        price.textContent = `${new Intl.NumberFormat('vi-VN').format(Number(item.price) || 0)} đ`;
+                        details.appendChild(price);
+                        const description = document.createElement('p');
+                        description.className = 'mt-1 line-clamp-2 text-xs text-gray-600';
+                        description.textContent = typeof item.description === 'string' ? item.description : '';
+                        details.appendChild(description);
+                        const options = document.createElement('p');
+                        options.className = 'mt-1 text-xs text-gray-500';
+                        options.textContent = [
+                            Array.isArray(item.colors) && item.colors.length ? `Màu: ${item.colors.join(', ')}` : '',
+                            Array.isArray(item.sizes) && item.sizes.length ? `Size: ${item.sizes.join(', ')}` : '',
+                        ].filter(Boolean).join(' · ');
+                        details.appendChild(options);
+                        const stock = document.createElement('p');
+                        stock.className = `mt-1 text-xs ${Number(item.stock) > 0 ? 'text-green-700' : 'text-red-600'}`;
+                        stock.textContent = Number(item.stock) > 0 ? `Còn hàng (${item.stock})` : 'Hết hàng';
+                        details.appendChild(stock);
+                        if (typeof item.reason === 'string' && item.reason !== '') {
+                            const reason = document.createElement('p');
+                            reason.className = 'mt-2 text-xs text-gray-600';
+                            reason.textContent = item.reason;
+                            details.appendChild(reason);
+                        }
+                        card.appendChild(details);
+                        recommendationGrid.appendChild(card);
+                        if (observer) observer.observe(card);
+                        else sendFeedback('recommendation.impressed', item.product_id);
+                    });
+                    recommendationGrid.addEventListener('click', event => {
+                        const link = event.target instanceof Element
+                            ? event.target.closest('[data-recommendation-click]')
+                            : null;
+                        if (link) {
+                            sendFeedback('recommendation.clicked', link.dataset.recommendationClick);
+                        }
+                    });
+                    if (recommendationGrid.childElementCount > 0) {
+                        recommendationSection.classList.remove('hidden');
+                    }
+                };
+                if (data.recommendation_seed_product_id) {
+                    const pullUrl = new URL(
+                        @json(route('recommendations.pull')),
+                        window.location.origin
+                    );
+                    pullUrl.searchParams.set('product_id', data.recommendation_seed_product_id);
+                    fetch(pullUrl, { headers: { 'Accept': 'application/json' } })
+                        .then(response => {
+                            if (!response.ok) {
+                                throw new Error(`Recommendation request failed (${response.status}).`);
+                            }
+                            return response.json();
+                        })
+                        .then(result => renderRecommendationCards(result.items))
+                        .catch(error => console.warn('Post-checkout recommendations are unavailable.', error));
+                }
+
                 submitBtn.textContent = 'Đặt hàng thành công!';
                 submitBtn.disabled = true;
                 
                 // Chuyển hướng sau 3 giây
-                setTimeout(() => {
-                    window.location.href = '/customer/orders';
-                }, 3000);
+                // setTimeout(() => {
+                //     window.location.href = '/customer/orders';
+                // }, 3000);
             } else {
                 if (data.refresh_checkout) {
                     messageDiv.className = 'mt-3 p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg';

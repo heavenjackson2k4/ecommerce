@@ -5,16 +5,25 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\RecommendationEventService;
+use App\Services\RecommendationService;
 use App\Services\WishlistService;
 use Illuminate\Http\Request;
 
 class ProductController extends Controller
 {
     protected WishlistService $wishlistService;
+    protected RecommendationService $recommendationService;
+    protected RecommendationEventService $eventService;
 
-    public function __construct(WishlistService $wishlistService)
-    {
+    public function __construct(
+        WishlistService $wishlistService,
+        RecommendationService $recommendationService,
+        RecommendationEventService $eventService,
+    ) {
         $this->wishlistService = $wishlistService;
+        $this->recommendationService = $recommendationService;
+        $this->eventService = $eventService;
     }
 
     public function index(Request $request)
@@ -70,13 +79,26 @@ class ProductController extends Controller
         $products = $query
             ->with(['shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
             ->paginate(12);
+        if (filled($request->input('search'))) {
+            $this->eventService->record(
+                $request,
+                'search.performed',
+                [
+                    'query' => mb_substr((string) $request->input('search'), 0, 200),
+                    'category' => $request->input('category'),
+                    'price' => $request->input('price'),
+                    'result_count' => $products->total(),
+                ],
+                $request->user()?->isCustomer() ? (int) $request->user()->id : null,
+            );
+        }
         $categories = Category::where('status', 'active')->get();
         $selectedCategory = $request->category;
 
         return view('customer.products.index', compact('products', 'categories', 'selectedCategory'));
     }
 
-    public function show($slug)
+    public function show(Request $request, $slug)
     {
         $user = auth()->user();
         $product = $this->wishlistService->withWishlistStatus(
@@ -101,10 +123,24 @@ class ProductController extends Controller
         $relatedProducts = $this->wishlistService->withWishlistStatus(
             Product::where('category_id', $product->category_id)
                 ->where('id', '!=', $product->id)
-                ->where('status', 'active'),
+                ->where('status', 'active')
+                ->where(function ($query) {
+                    $query->where(function ($query) {
+                        $query->where('product_type', 'SHOE')
+                            ->whereHas('shoesVariants', function ($query) {
+                                $query->where('status', 'active')->where('quantity', '>', 0);
+                            });
+                    })->orWhere(function ($query) {
+                        $query->where('product_type', 'CLOTH')
+                            ->whereHas('clothesVariants', function ($query) {
+                                $query->where('status', 'active')->where('quantity', '>', 0);
+                            });
+                    });
+                }),
             $user
         )
             ->with([
+                'category',
                 'shoe.images' => fn ($query) => $query
                     ->orderByDesc('is_primary')
                     ->orderBy('display_order')
@@ -118,6 +154,20 @@ class ProductController extends Controller
             ])
             ->limit(4)
             ->get();
+
+        $userId = $user?->isCustomer() ? (int) $user->id : null;
+        $recommendationItems = $this->recommendationService->trackAndRecommend(
+            $request,
+            $product,
+            $userId,
+            'product.viewed',
+        );
+        $recommendationProducts = $this->recommendationService->productsFor(
+            $recommendationItems,
+        );
+        $recommendationReasons = collect($recommendationItems)
+            ->keyBy('product_id')
+            ->map(fn (array $item) => (string) ($item['reason'] ?? ''));
 
         $images = $product->product_type === 'SHOE'
             ? ($product->shoe?->images ?? collect())
@@ -142,6 +192,8 @@ class ProductController extends Controller
         return view('customer.products.show', compact(
             'product',
             'relatedProducts',
+            'recommendationProducts',
+            'recommendationReasons',
             'imagesByColor',
             'defaultImage',
             'defaultColor',
