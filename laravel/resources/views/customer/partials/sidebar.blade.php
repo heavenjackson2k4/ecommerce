@@ -38,23 +38,23 @@
         <h3 class="font-semibold text-gray-900 mb-3 text-sm sm:text-base">Khoảng giá</h3>
         <div class="space-y-2 text-sm">
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="" class="text-black" checked>
+                <input type="radio" name="price_range" value="" class="text-black" @checked(!request('price'))>
                 <span class="text-gray-600">Tất cả</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="0-500000" class="text-black">
+                <input type="radio" name="price_range" value="0-500000" class="text-black" @checked(request('price') === '0-500000')>
                 <span class="text-gray-600">Dưới 500.000 ₫</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="500000-1000000" class="text-black">
+                <input type="radio" name="price_range" value="500000-1000000" class="text-black" @checked(request('price') === '500000-1000000')>
                 <span class="text-gray-600">500.000 - 1.000.000 ₫</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="1000000-2000000" class="text-black">
+                <input type="radio" name="price_range" value="1000000-2000000" class="text-black" @checked(request('price') === '1000000-2000000')>
                 <span class="text-gray-600">1.000.000 - 2.000.000 ₫</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="2000000+" class="text-black">
+                <input type="radio" name="price_range" value="2000000+" class="text-black" @checked(request('price') === '2000000+')>
                 <span class="text-gray-600">Trên 2.000.000 ₫</span>
             </label>
         </div>

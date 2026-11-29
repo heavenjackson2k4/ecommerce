@@ -80,13 +80,10 @@
         // Apply filters
         document.getElementById('apply-filters')?.addEventListener('click', function() {
             const url = new URL(window.location.href);
-            const category = document.querySelector('input[name="category"]:checked')?.value;
             const priceRange = document.querySelector('input[name="price_range"]:checked')?.value;
             const sizes = Array.from(document.querySelectorAll('input[name="sizes[]"]:checked')).map(el => el.value);
             const studTypes = Array.from(document.querySelectorAll('input[name="stud_types[]"]:checked')).map(el => el.value);
 
-            if (category) url.searchParams.set('category', category);
-            else url.searchParams.delete('category');
             if (priceRange) url.searchParams.set('price', priceRange);
             else url.searchParams.delete('price');
             if (sizes.length) url.searchParams.set('sizes', sizes.join(','));
