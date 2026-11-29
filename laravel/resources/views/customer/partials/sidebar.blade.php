@@ -74,9 +74,9 @@
         <h3 class="font-semibold text-gray-900 mb-3 text-sm sm:text-base">Size</h3>
         <div class="grid grid-cols-4 gap-2 text-sm">
             @foreach($sizeOptions as $size)
-                <label class="flex items-center justify-center border border-gray-300 rounded-lg py-1.5 hover:bg-gray-50 cursor-pointer">
-                    <input type="checkbox" name="sizes[]" value="{{ $size }}" class="hidden peer" @checked(in_array($size, $selectedSizes, true))>
-                    <span class="peer-checked:text-black text-gray-600">{{ $size }}</span>
+                <label class="relative block cursor-pointer">
+                    <input type="checkbox" name="sizes[]" value="{{ $size }}" class="sr-only peer" @checked(in_array($size, $selectedSizes, true))>
+                    <span class="flex items-center justify-center rounded-lg border border-gray-300 py-1.5 text-gray-600 transition-colors hover:bg-gray-50 peer-checked:border-black peer-checked:bg-black peer-checked:text-white peer-checked:font-semibold peer-checked:hover:bg-gray-800 peer-focus-visible:ring-2 peer-focus-visible:ring-gray-400 peer-focus-visible:ring-offset-2">{{ $size }}</span>
                 </label>
             @endforeach
         </div>
@@ -87,9 +87,9 @@
         <h3 class="font-semibold text-gray-900 mb-3 text-sm sm:text-base">Loại đinh</h3>
         <div class="grid grid-cols-3 gap-2 text-sm">
             @foreach(['TF','FG','AG','IC','SG'] as $type)
-                <label class="flex items-center justify-center border border-gray-300 rounded-lg py-1.5 hover:bg-gray-50 cursor-pointer">
-                    <input type="checkbox" name="stud_types[]" value="{{ $type }}" class="hidden peer" @checked(in_array($type, $selectedStudTypes, true))>
-                    <span class="peer-checked:text-black text-gray-600">{{ $type }}</span>
+                <label class="relative block cursor-pointer">
+                    <input type="checkbox" name="stud_types[]" value="{{ $type }}" class="sr-only peer" @checked(in_array($type, $selectedStudTypes, true))>
+                    <span class="flex items-center justify-center rounded-lg border border-gray-300 py-1.5 text-gray-600 transition-colors hover:bg-gray-50 peer-checked:border-black peer-checked:bg-black peer-checked:text-white peer-checked:font-semibold peer-checked:hover:bg-gray-800 peer-focus-visible:ring-2 peer-focus-visible:ring-gray-400 peer-focus-visible:ring-offset-2">{{ $type }}</span>
                 </label>
             @endforeach
         </div>
