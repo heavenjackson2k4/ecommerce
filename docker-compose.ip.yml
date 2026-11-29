@@ -1,0 +1,13 @@
+services:
+  caddy:
+    ports: !override
+      - "80:80"
+    volumes: !override
+      - ./deploy/Caddyfile.ip:/etc/caddy/Caddyfile:ro
+
+  laravel-web:
+    build:
+      args:
+        VITE_REVERB_HOST: ${APP_DOMAIN:?Set APP_DOMAIN to the VPS IPv4 in .env.production}
+        VITE_REVERB_PORT: "80"
+        VITE_REVERB_SCHEME: http

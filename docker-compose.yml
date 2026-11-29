@@ -6,7 +6,104 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "5"
 
+x-laravel-environment: &laravel-environment
+  APP_ENV: production
+  APP_DEBUG: "false"
+  DB_HOST: mysql
+  DB_PORT: "3306"
+  DB_DATABASE: ecommerce
+  DB_USERNAME: ecommerce_app
+  DB_PASSWORD: ${LARAVEL_DB_PASSWORD:?Set LARAVEL_DB_PASSWORD in .env.production}
+  REDIS_HOST: redis
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env.production}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env.production}
+  REVERB_SERVER_HOST: 0.0.0.0
+  REVERB_SERVER_PORT: "8080"
+
+x-fastapi-environment: &fastapi-environment
+  APP_ENV: production
+  DEBUG: "false"
+  APP_HOST: 0.0.0.0
+  APP_PORT: "8001"
+  DB_HOST: mysql
+  DB_PORT: "3306"
+  DB_NAME: ecommerce_recommendation
+  DB_USER: recommendation_app
+  DB_PASSWORD: ${RECOMMENDATION_DB_PASSWORD:?Set RECOMMENDATION_DB_PASSWORD in .env.production}
+  REDIS_HOST: redis
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}
+  REDIS_SSL: "false"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env.production}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env.production}
+
 services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env.production}
+      MYSQL_DATABASE: ecommerce
+      MYSQL_USER: ecommerce_app
+      MYSQL_PASSWORD: ${LARAVEL_DB_PASSWORD:?Set LARAVEL_DB_PASSWORD in .env.production}
+      RECOMMENDATION_DB_PASSWORD: ${RECOMMENDATION_DB_PASSWORD:?Set RECOMMENDATION_DB_PASSWORD in .env.production}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./deploy/mysql/init/10-create-recommendation-db.sh:/docker-entrypoint-initdb.d/10-create-recommendation-db.sh:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysqladmin ping --host=127.0.0.1 --user=root --silent
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - app-network
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+    logging: *default-logging
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env.production}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env.production}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - app-network
+    logging: *default-logging
+
   caddy:
     image: caddy:2.10-alpine
     restart: unless-stopped
@@ -39,11 +136,16 @@ services:
     init: true
     env_file:
       - ./deploy/laravel.env.production
-    environment:
-      APP_ENV: production
-      APP_DEBUG: "false"
+    environment: *laravel-environment
     expose:
       - "9000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD-SHELL
@@ -90,9 +192,7 @@ services:
     user: www-data
     env_file:
       - ./deploy/laravel.env.production
-    environment:
-      APP_ENV: production
-      APP_DEBUG: "false"
+    environment: *laravel-environment
     command:
       - php
       - artisan
@@ -117,9 +217,7 @@ services:
     user: www-data
     env_file:
       - ./deploy/laravel.env.production
-    environment:
-      APP_ENV: production
-      APP_DEBUG: "false"
+    environment: *laravel-environment
     command:
       - php
       - artisan
@@ -139,11 +237,7 @@ services:
     user: www-data
     env_file:
       - ./deploy/laravel.env.production
-    environment:
-      APP_ENV: production
-      APP_DEBUG: "false"
-      REVERB_SERVER_HOST: 0.0.0.0
-      REVERB_SERVER_PORT: "8080"
+    environment: *laravel-environment
     command:
       - php
       - artisan
@@ -169,11 +263,23 @@ services:
     init: true
     env_file:
       - ./deploy/fastapi.env.production
-    environment:
-      APP_ENV: production
-      DEBUG: "false"
-      APP_HOST: 0.0.0.0
-      APP_PORT: "8001"
+    environment: *fastapi-environment
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8001"
+      - --workers
+      - "1"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     expose:
       - "8001"
     healthcheck:
@@ -196,13 +302,18 @@ services:
     init: true
     env_file:
       - ./deploy/fastapi.env.production
-    environment:
-      APP_ENV: production
-      DEBUG: "false"
+    environment: *fastapi-environment
     command:
       - python
       - -m
       - app.workers.event_consumer
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - app-network
     logging: *default-logging
@@ -214,3 +325,6 @@ networks:
 volumes:
   caddy_data:
   caddy_config:
+  mysql_data:
+  redis_data:
+  rabbitmq_data:
