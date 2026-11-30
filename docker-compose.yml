@@ -22,6 +22,12 @@ x-laravel-environment: &laravel-environment
   REVERB_SERVER_HOST: 0.0.0.0
   REVERB_SERVER_PORT: "8080"
 
+x-laravel-vite-build-args: &laravel-vite-build-args
+  VITE_REVERB_APP_KEY: ${VITE_REVERB_APP_KEY:-}
+  VITE_REVERB_HOST: ${APP_DOMAIN:?Set APP_DOMAIN in .env.production}
+  VITE_REVERB_PORT: "443"
+  VITE_REVERB_SCHEME: https
+
 x-fastapi-environment: &fastapi-environment
   APP_ENV: production
   DEBUG: "false"
@@ -132,6 +138,7 @@ services:
       context: .
       dockerfile: laravel/Dockerfile
       target: laravel-runtime
+      args: *laravel-vite-build-args
     restart: unless-stopped
     init: true
     env_file:
@@ -164,11 +171,7 @@ services:
       context: .
       dockerfile: laravel/Dockerfile
       target: laravel-web
-      args:
-        VITE_REVERB_APP_KEY: ${VITE_REVERB_APP_KEY:-}
-        VITE_REVERB_HOST: ${APP_DOMAIN:?Set APP_DOMAIN in .env.production}
-        VITE_REVERB_PORT: "443"
-        VITE_REVERB_SCHEME: https
+      args: *laravel-vite-build-args
     restart: unless-stopped
     depends_on:
       laravel:

@@ -1,4 +1,11 @@
 services:
+  laravel:
+    build:
+      args:
+        VITE_REVERB_HOST: ${APP_DOMAIN:?Set APP_DOMAIN to the VPS IPv4 in .env.production}
+        VITE_REVERB_PORT: "80"
+        VITE_REVERB_SCHEME: http
+
   caddy:
     ports: !override
       - "80:80"

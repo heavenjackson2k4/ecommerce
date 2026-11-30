@@ -81,10 +81,14 @@ This mode is for a short test only: it has no TLS, so do not use real customer d
 
 ```sh
 docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml config --quiet
-docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml build --parallel 1
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml build laravel
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml build laravel-web
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml build fastapi
 docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml up -d mysql redis rabbitmq
 docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml ps
 ```
+
+Build the Laravel runtime and Nginx web images with the same Vite build arguments. Laravel renders the asset manifest while Nginx serves the compiled files; a mismatch can make the browser receive 404s for CSS/JS and render the page without styling. On later Blade, CSS, JS, or public asset changes, rebuild both `laravel` and `laravel-web` before recreating them.
 
 4. Generate `APP_KEY` and copy the output into `deploy/laravel.env.production`:
 
@@ -221,12 +225,14 @@ To replay an outbox event after correcting a transient processing issue, run `ph
 
 ```sh
 docker compose --env-file .env.production config --quiet
-docker compose --env-file .env.production build --parallel 1
+docker compose --env-file .env.production build laravel
+docker compose --env-file .env.production build laravel-web
+docker compose --env-file .env.production build fastapi
 docker compose --env-file .env.production up -d mysql redis rabbitmq
 docker compose --env-file .env.production ps
 ```
 
-The single-build worker option reduces peak memory use on a small VPS. Wait until MySQL, Redis, and RabbitMQ are healthy before continuing.
+Run builds sequentially to reduce peak memory use on a small VPS. Wait until MySQL, Redis, and RabbitMQ are healthy before continuing.
 
 After the Laravel image is built, generate an application key and copy the output into `APP_KEY` in `deploy/laravel.env.production`:
 
