@@ -4,10 +4,7 @@
                 <img src="{{ asset('images/logo-tigo.jpg') }}" alt="Logo" class="h-10 w-auto">
             </a>
     </div>
-    <nav class="p-4 space-y-2" x-data="{
-        openProduct: {{ request()->routeIs('admin.nhap-*') ? 'true' : 'false' }},
-        openInventory: {{ request()->routeIs('admin.inventory.*') ? 'true' : 'false' }}
-    }">
+    <nav class="p-4 space-y-2">
         <!-- Dashboard -->
         <a href="{{ route('admin.dashboard') }}" class="flex items-center px-4 py-2 rounded-lg hover:bg-gray-100 {{ request()->routeIs('admin.dashboard') ? 'bg-gray-100' : '' }}">
             <svg class="w-5 h-5 mr-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -17,19 +14,19 @@
         </a>
 
         <!-- Nhập sản phẩm (có sub) -->
-        <div>
-            <button type="button" @click="openProduct = !openProduct" class="flex items-center justify-between w-full px-4 py-2 rounded-lg hover:bg-gray-100">
+        <details class="group" @if(request()->routeIs('admin.nhap-*')) open @endif>
+            <summary class="flex w-full cursor-pointer list-none items-center justify-between rounded-lg px-4 py-2 hover:bg-gray-100">
                 <div class="flex items-center">
                     <svg class="w-5 h-5 mr-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                     </svg>
                     <span>Nhập sản phẩm</span>
                 </div>
-                <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openProduct ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                 </svg>
-            </button>
-            <div x-show="openProduct" x-cloak class="ml-6 mt-1 space-y-1">
+            </summary>
+            <div class="ml-6 mt-1 space-y-1">
                 <a href="{{ route('admin.nhap-quan-ao') }}" class="block px-4 py-2 rounded-lg hover:bg-gray-100 {{ request()->routeIs('admin.nhap-quan-ao') ? 'bg-gray-100' : '' }}">
                     Nhập quần áo
                 </a>
@@ -37,21 +34,21 @@
                     Nhập giày
                 </a>
             </div>
-        </div>
+        </details>
 
-        <div>
-            <button type="button" @click="openInventory = !openInventory" class="flex items-center justify-between w-full px-4 py-2 rounded-lg hover:bg-gray-100 {{ request()->routeIs('admin.inventory.*') ? 'bg-gray-100' : '' }}">
+        <details class="group" @if(request()->routeIs('admin.inventory.*')) open @endif>
+            <summary class="flex w-full cursor-pointer list-none items-center justify-between rounded-lg px-4 py-2 hover:bg-gray-100 {{ request()->routeIs('admin.inventory.*') ? 'bg-gray-100 font-semibold' : '' }}">
                 <div class="flex items-center">
                     <svg class="w-5 h-5 mr-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14l-1 12H6L5 8Zm-1-4h16v4H4V4Zm6 8h4"/>
                     </svg>
                     <span>Xem tồn kho</span>
                 </div>
-                <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openInventory ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                 </svg>
-            </button>
-            <div x-show="openInventory" x-cloak class="ml-6 mt-1 space-y-1">
+            </summary>
+            <div class="ml-6 mt-1 space-y-1">
                 <a href="{{ route('admin.inventory.clothes') }}" class="block px-4 py-2 rounded-lg hover:bg-gray-100 {{ request()->routeIs('admin.inventory.clothes') ? 'bg-gray-100 font-semibold' : '' }}">
                     Xem quần áo
                 </a>
@@ -59,7 +56,7 @@
                     Xem giày
                 </a>
             </div>
-        </div>
+        </details>
 
         <a href="{{ route('admin.orders.index') }}" class="flex items-center px-4 py-2 rounded-lg hover:bg-gray-100 {{ request()->routeIs('admin.orders.*') ? 'bg-gray-100 font-semibold' : '' }}">
             <svg class="w-5 h-5 mr-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
