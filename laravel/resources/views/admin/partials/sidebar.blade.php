@@ -1,6 +1,8 @@
 <aside class="w-64 bg-white border-r border-gray-200 flex-shrink-0 overflow-y-auto">
     <div class="p-4 border-b border-gray-200">
-        <a href="/" class="text-xl font-bold text-gray-800">LOGO</a>
+            <a href="{{ route('admin.dashboard') }}" class="flex-shrink-0 inline-block">
+                <img src="{{ asset('images/logo-tigo.jpg') }}" alt="Logo" class="h-10 w-auto">
+            </a>
     </div>
     <nav class="p-4 space-y-2" x-data="{
         openProduct: {{ request()->routeIs('admin.nhap-*') ? 'true' : 'false' }},

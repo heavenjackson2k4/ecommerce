@@ -96,6 +96,7 @@ docker compose --env-file .env.production -f docker-compose.yml -f docker-compos
 
 ```sh
 docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml run --rm laravel php artisan migrate --force
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml run --rm laravel php artisan db:seed --class='Database\Seeders\AdminUserSeeder' --force
 docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml run --rm fastapi python -c "from app.database import Base, engine; import app.models; Base.metadata.create_all(bind=engine)"
 docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml up -d
 docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml ps
@@ -243,7 +244,9 @@ docker compose --env-file .env.production ps
 docker compose --env-file .env.production logs --tail=100 caddy laravel fastapi
 ```
 
-This creates schemas only; import or create the product catalog before expecting product pages and recommendations to contain real data. Do not run `php artisan db:seed --force` without reviewing the seeders: the default seeder creates a test user, and the admin seeder contains fixed example credentials.
+This creates schemas only; import or create the product catalog before expecting product pages and recommendations to contain real data. Do not run `php artisan db:seed --force` without reviewing the default seeder, which creates a test user. To create only the admin account, set a unique `ADMIN_SEED_PASSWORD` in `deploy/laravel.env.production` and run the dedicated seeder below.
+
+The admin seeder creates or updates `admin@example.com` with the configured password and admin role. Running it again resets that account's password to the current `ADMIN_SEED_PASSWORD`. The seeded password is read through `config('services.admin_seed.password')`; the seeder fails explicitly if the setting is empty.
 
 Once the queue worker is running, seed the product snapshot outbox so Qdrant receives catalog features and stock:
 
