@@ -66,20 +66,15 @@
                                 {{ $row['slug'] }}
                             </td>
                             <td class="px-4 py-3 align-middle whitespace-nowrap">
-                                @if ($row['status'] !== 'active')
-                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium leading-4 text-slate-600">
-                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true"></span>
-                                        Ngừng hoạt động
-                                    </span>
-                                @elseif ($effectiveStatus !== 'active')
-                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium leading-4 text-amber-800">
-                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
-                                        Ngưng theo danh mục cha
-                                    </span>
-                                @else
+                                @if ($effectiveStatus === 'active')
                                     <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium leading-4 text-emerald-700">
                                         <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true"></span>
                                         Đang hoạt động
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium leading-4 text-slate-600">
+                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true"></span>
+                                        Ngừng hoạt động
                                     </span>
                                 @endif
                             </td>
