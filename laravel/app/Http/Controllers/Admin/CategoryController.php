@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\CategoryService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -33,7 +32,7 @@ class CategoryController extends Controller
     {
         $request->merge(['form_context' => 'create']);
         if (is_string($request->input('name'))) {
-            $request->merge(['name' => Str::squish($request->input('name'))]);
+            $request->merge(['name' => $this->categoryService->normalizeCategoryName($request->input('name'))]);
         }
         $data = $this->categoryService->getCategoryManagementData();
         $validated = $request->validate([
@@ -51,7 +50,7 @@ class CategoryController extends Controller
         ]);
 
         $parent = collect($data['parentOptions'])->firstWhere('id', (int) $validated['parent_id']);
-        if (mb_strtolower($validated['name']) === mb_strtolower(Str::squish($parent['name']))) {
+        if (mb_strtolower($validated['name']) === mb_strtolower($this->categoryService->normalizeCategoryName($parent['name']))) {
             throw ValidationException::withMessages(['name' => 'Vui lòng nhập tên riêng cho danh mục con, khác với tên danh mục cha.']);
         }
 
@@ -93,6 +92,9 @@ class CategoryController extends Controller
 
     public function store(Request $request)
     {
+        if (is_string($request->input('name'))) {
+            $request->merge(['name' => $this->categoryService->normalizeCategoryName($request->input('name'))]);
+        }
         $validated = $request->validate([
             'parent_id' => 'nullable|exists:categories,id',
             'name' => 'required|string|max:100',
@@ -113,6 +115,9 @@ class CategoryController extends Controller
 
     public function update(Request $request, $id)
     {
+        if (is_string($request->input('name'))) {
+            $request->merge(['name' => $this->categoryService->normalizeCategoryName($request->input('name'))]);
+        }
         $validated = $request->validate([
             'parent_id' => 'nullable|exists:categories,id',
             'name' => 'sometimes|string|max:100',
