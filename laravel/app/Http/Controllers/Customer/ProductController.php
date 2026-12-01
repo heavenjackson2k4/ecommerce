@@ -115,8 +115,13 @@ class ProductController extends Controller
             );
         }
         $selectedCategory = $request->category;
+        $categorySidebar = $this->categoryService->getCategorySidebarData(
+            $categories,
+            $selectedCategory,
+            $request->only(['sizes', 'stud_types'])
+        );
 
-        return view('customer.products.index', compact('products', 'categories', 'selectedCategory'));
+        return view('customer.products.index', compact('products', 'categories', 'selectedCategory', 'categorySidebar'));
     }
 
     public function show(Request $request, $slug)

@@ -72,6 +72,51 @@ class CategoryService{
         return compact('categoryRows', 'parentOptions');
     }
 
+    public function getCategorySidebarData(Collection $categories, ?string $selectedCategory, array $filters = []): array
+    {
+        $categoryGroups = $categories->groupBy('parent_id');
+        $categoriesById = $categories->keyBy('id');
+        $rootCategories = $categoryGroups->get('', collect());
+        $expandedCategoryIds = $rootCategories->pluck('id')->all();
+        $selectedNode = $categories->firstWhere('slug', $selectedCategory);
+        if ($selectedNode && $selectedNode->parent_id) {
+            $selectedNode = $categoriesById->get($selectedNode->parent_id);
+        }
+        while ($selectedNode && !in_array($selectedNode->id, $expandedCategoryIds, true)) {
+            $expandedCategoryIds[] = $selectedNode->id;
+            $selectedNode = $categoriesById->get($selectedNode->parent_id);
+        }
+
+        $categoryLabels = [];
+        foreach ($categories as $category) {
+            $label = $category->name;
+            $parent = $categoriesById->get($category->parent_id);
+            if ($parent && $parent->parent_id !== null && $parent->name) {
+                $words = explode(' ', $label);
+                foreach (explode(' ', $parent->name) as $word) {
+                    if (($words[0] ?? null) !== $word) {
+                        break;
+                    }
+                    array_shift($words);
+                }
+                $label = implode(' ', $words) ?: $category->name;
+            }
+            $categoryLabels[$category->id] = $label;
+        }
+
+        $shoeSizes = ['39','40','41','42','43','44','45'];
+        $clothSizes = ['XXS','XS','S','M','L','XL','XXL','XXXL'];
+        $sizeOptions = match ($selectedNode?->slug) {
+            'giay' => $shoeSizes,
+            'quan-ao' => $clothSizes,
+            default => array_merge($shoeSizes, $clothSizes),
+        };
+        $selectedSizes = explode(',', (string) ($filters['sizes'] ?? ''));
+        $selectedStudTypes = explode(',', (string) ($filters['stud_types'] ?? ''));
+
+        return compact('categoryGroups', 'rootCategories', 'expandedCategoryIds', 'categoryLabels', 'sizeOptions', 'selectedSizes', 'selectedStudTypes', 'selectedCategory');
+    }
+
     public function normalizeCategoryName(string $name): string
     {
         $name = Str::squish($name);

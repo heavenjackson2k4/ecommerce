@@ -2,17 +2,7 @@
     @php
         $isSelected = $selectedCategory === $category->slug;
         $hasChildren = $categoryGroups->has($category->id);
-        $label = $category->name;
-        if ($depth >= 2 && $parentName) {
-            $words = explode(' ', $label);
-            foreach (explode(' ', $parentName) as $word) {
-                if (($words[0] ?? null) !== $word) {
-                    break;
-                }
-                array_shift($words);
-            }
-            $label = implode(' ', $words) ?: $category->name;
-        }
+        $label = $categoryLabels[$category->id] ?? $category->name;
         $rowClass = 'flex items-center gap-2 rounded-md border-l-2 px-2 py-1.5 transition ' . ($isSelected
             ? 'border-slate-900 bg-gray-100 text-black font-medium'
             : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-black');
@@ -34,8 +24,9 @@
                         'nodes' => $categoryGroups->get($category->id),
                         'categoryGroups' => $categoryGroups,
                         'expandedCategoryIds' => $expandedCategoryIds,
+                        'selectedCategory' => $selectedCategory,
+                        'categoryLabels' => $categoryLabels,
                         'depth' => $depth + 1,
-                        'parentName' => $category->name,
                     ])
                 </ul>
             </details>
