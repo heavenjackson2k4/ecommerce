@@ -51,6 +51,8 @@ class CategoryService{
                     'slug' => $category->slug,
                     'description' => $category->description,
                     'status' => $category->status,
+                    'effective_status' => $available ? 'active' : 'inactive',
+                    'is_root' => $depth === 0,
                     'path' => $path,
                     'depth' => $depth,
                     'root_slug' => $rootSlug,
@@ -99,13 +101,35 @@ class CategoryService{
         ]);
     }
 
+    public function getActiveCategories(?Collection $categories = null): Collection
+    {
+        $categories = $categories ?? Category::query()
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get();
+        $categories = $categories->where('status', 'active');
+        $children = $categories->groupBy('parent_id');
+        $pending = $children->get('', collect())->pluck('id')->all();
+        $activeIds = [];
+
+        while ($pending) {
+            $id = array_pop($pending);
+            if (isset($activeIds[$id])) {
+                continue;
+            }
+
+            $activeIds[$id] = true;
+            foreach ($children->get($id, collect()) as $child) {
+                $pending[] = $child->id;
+            }
+        }
+
+        return $categories->filter(fn ($category) => isset($activeIds[$category->id]))->values();
+    }
+
 public function getActiveChildrenByParentSlug(string $parentSlug, ?Collection $categories = null)
 {
-    $categories = $categories ?? Category::query()
-        ->where('status', 'active')
-        ->orderBy('name')
-        ->get();
-    $categories = $categories->where('status', 'active');
+    $categories = $this->getActiveCategories($categories);
     $parent = $categories->firstWhere('slug', $parentSlug);
 
     if (!$parent) {
@@ -136,6 +160,10 @@ public function getActiveChildrenByParentSlug(string $parentSlug, ?Collection $c
 
     public function updateCategory($id, array $data){
         $category = Category::findOrFail($id);
+        if ($category->parent_id === null && in_array($category->slug, ['giay', 'quan-ao'], true)
+            && ($data['status'] ?? $category->status) !== 'active') {
+            throw new \DomainException('Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.');
+        }
         $category->update($data);
         return $category;
     }
