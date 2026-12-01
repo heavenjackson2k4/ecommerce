@@ -56,7 +56,7 @@ class CategoryService{
                     'root_slug' => $rootSlug,
                 ];
                 if ($available) {
-                    $parentOptions[] = ['id' => $category->id, 'label' => $path, 'root_slug' => $rootSlug];
+                    $parentOptions[] = ['id' => $category->id, 'name' => $category->name, 'label' => $path, 'root_slug' => $rootSlug];
                 }
 
                 foreach ($children->get($category->id, collect())->reverse() as $child) {
