@@ -115,8 +115,8 @@ class CategoryManagementTest extends TestCase
     public function test_slug_collisions_and_user_supplied_slug_do_not_overwrite_existing_categories(): void
     {
         $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
-        foreach ([1, 2] as $attempt) {
-            $this->post(route('admin.categories.store'), $this->payload(['slug' => 'giay']))
+        foreach (['Vapor!', 'Vapor?'] as $name) {
+            $this->post(route('admin.categories.store'), $this->payload(['name' => $name, 'slug' => 'giay']))
                 ->assertSessionHasNoErrors();
         }
         $this->assertDatabaseHas('categories', ['slug' => 'vapor', 'parent_id' => 4]);
@@ -443,6 +443,89 @@ class CategoryManagementTest extends TestCase
             'parent_id' => 3, 'name' => 'Adidas',
         ]))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('categories', ['name' => 'Adidas', 'parent_id' => 3]);
+    }
+
+    public function test_repeated_names_are_rejected_despite_case_spaces_or_unicode_accent_encoding(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $name = 'Giày cầu lông Nike';
+        $this->post(route('admin.categories.store'), $this->payload(['parent_id' => 1, 'name' => $name]))
+            ->assertSessionHasNoErrors();
+        foreach ([$name, mb_strtoupper($name), "  Giày   cầu\t lông Nike  ", \Normalizer::normalize($name, \Normalizer::FORM_D)] as $duplicate) {
+            $this->from(route('admin.categories.index'))->post(route('admin.categories.store'), $this->payload([
+                'parent_id' => 1, 'name' => $duplicate, 'description' => 'Giữ nguyên mô tả đã nhập',
+            ]))->assertRedirect(route('admin.categories.index'))->assertSessionHasErrors('name')
+                ->assertSessionHasInput('description', 'Giữ nguyên mô tả đã nhập')
+                ->assertSessionHasInput('form_context', 'create');
+        }
+        $html = $this->get(route('admin.categories.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('Tên danh mục đã tồn tại trong danh mục cha này.', $html);
+        $this->assertDatabaseCount('categories', 10);
+        $this->assertDatabaseHas('categories', ['name' => $name, 'parent_id' => 1]);
+    }
+
+    public function test_inactive_legacy_names_are_checked_without_rewriting_existing_data(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $legacyName = \Normalizer::normalize('  GIÀY   CẦU LÔNG Nike  ', \Normalizer::FORM_D);
+        DB::table('categories')->insert([
+            'id' => 10, 'parent_id' => 1, 'name' => $legacyName, 'slug' => 'legacy-inactive-nike', 'status' => 'inactive',
+        ]);
+        $this->post(route('admin.categories.store'), $this->payload(['parent_id' => 1, 'name' => 'Giày cầu lông Nike']))
+            ->assertSessionHasErrors('name');
+        $this->assertDatabaseCount('categories', 10);
+        $this->assertDatabaseHas('categories', ['id' => 10, 'name' => $legacyName, 'status' => 'inactive']);
+    }
+
+    public function test_different_full_names_and_names_in_separate_parent_branches_remain_allowed(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        foreach (['Giày cầu lông Nike', 'Giày đá bóng Nike'] as $name) {
+            $this->post(route('admin.categories.store'), $this->payload(['parent_id' => 1, 'name' => $name]))
+                ->assertSessionHasNoErrors();
+        }
+        $this->post(route('admin.categories.store'), $this->payload(['parent_id' => 5, 'name' => 'Nike']))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('categories', ['name' => 'Nike', 'parent_id' => 3]);
+        $this->assertDatabaseHas('categories', ['name' => 'Nike', 'parent_id' => 5]);
+        $this->assertDatabaseCount('categories', 12);
+    }
+
+    public function test_api_creation_and_rename_or_parent_changes_cannot_bypass_duplicate_name_checks(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $this->postJson('/api/admin/categories', [
+            'parent_id' => 3, 'name' => '  NIKE  ', 'slug' => 'a-different-slug', 'status' => 'active',
+        ])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->patchJson('/api/admin/categories/5', [
+            'parent_id' => 3, 'name' => 'nike', 'description' => 'Không được lưu khi trùng',
+        ])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->assertDatabaseHas('categories', ['id' => 5, 'name' => 'Áo thun', 'parent_id' => 2, 'description' => null]);
+
+        $this->postJson('/api/admin/categories', [
+            'parent_id' => 5, 'name' => '  Nike  ', 'slug' => 'nike-shirts', 'status' => 'active',
+        ])->assertCreated();
+        $created = Category::where('slug', 'nike-shirts')->firstOrFail();
+        $this->assertSame('Nike', $created->name);
+        $this->patchJson('/api/admin/categories/' . $created->id, ['parent_id' => 3])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->assertDatabaseHas('categories', ['id' => $created->id, 'name' => 'Nike', 'parent_id' => 5]);
+        $this->patchJson('/api/admin/categories/4', ['name' => '  NIKE  '])->assertOk();
+        $this->assertDatabaseHas('categories', ['id' => 4, 'name' => 'NIKE', 'parent_id' => 3]);
+    }
+
+    public function test_root_names_are_unique_and_failed_writes_roll_back_cleanly(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $this->postJson('/api/admin/categories', ['name' => '  giày  ', 'slug' => 'duplicate-shoes-root', 'status' => 'active'])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->patchJson('/api/admin/categories/2', ['name' => 'GIÀY', 'description' => 'Không được lưu'])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->assertDatabaseHas('categories', ['id' => 2, 'name' => 'Quần áo', 'description' => null]);
+        $this->assertDatabaseCount('categories', 9);
+        $this->post(route('admin.categories.store'), $this->payload(['name' => 'Vapor mới']))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('categories', ['name' => 'Vapor mới', 'parent_id' => 4]);
     }
 
     private function payload(array $overrides = []): array

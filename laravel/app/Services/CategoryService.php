@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class CategoryService{
 
@@ -69,6 +70,12 @@ class CategoryService{
         }
 
         return compact('categoryRows', 'parentOptions');
+    }
+
+    public function normalizeCategoryName(string $name): string
+    {
+        $name = Str::squish($name);
+        return \Normalizer::normalize($name, \Normalizer::FORM_C) ?: $name;
     }
 
     public function createCategoryFromForm(array $data)
@@ -156,17 +163,47 @@ public function getActiveChildrenByParentSlug(string $parentSlug, ?Collection $c
     }
 
     public function createCategory(array $data){
-        return Category::create($data);
+        return DB::transaction(function () use ($data) {
+            $data['name'] = $this->normalizeCategoryName($data['name']);
+            $this->assertCategoryNameAvailable($data['name'], $data['parent_id'] ?? null);
+            return Category::create($data);
+        }, 3);
     }
 
     public function updateCategory($id, array $data){
-        $category = Category::findOrFail($id);
-        if ($category->parent_id === null && in_array($category->slug, ['giay', 'quan-ao'], true)
-            && ($data['status'] ?? $category->status) !== 'active') {
-            throw new \DomainException('Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.');
+        return DB::transaction(function () use ($id, $data) {
+            $category = Category::lockForUpdate()->findOrFail($id);
+            if ($category->parent_id === null && in_array($category->slug, ['giay', 'quan-ao'], true)
+                && ($data['status'] ?? $category->status) !== 'active') {
+                throw new \DomainException('Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.');
+            }
+            if (array_key_exists('name', $data) || array_key_exists('parent_id', $data)) {
+                $name = $this->normalizeCategoryName($data['name'] ?? $category->name);
+                $parentId = array_key_exists('parent_id', $data) ? $data['parent_id'] : $category->parent_id;
+                $this->assertCategoryNameAvailable($name, $parentId, $category->id);
+                $data['name'] = $name;
+            }
+            $category->update($data);
+            return $category;
+        }, 3);
+    }
+
+    private function assertCategoryNameAvailable(string $name, ?int $parentId, ?int $exceptId = null): void
+    {
+        if ($parentId !== null) {
+            Category::whereKey($parentId)->lockForUpdate()->firstOrFail(['id']);
+        } else {
+            Category::whereNull('parent_id')->orderBy('id')->lockForUpdate()->get(['id']);
         }
-        $category->update($data);
-        return $category;
+        $names = Category::where('parent_id', $parentId)
+            ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))
+            ->pluck('name');
+        $normalizedName = mb_strtolower($name);
+        if ($names->contains(fn ($existingName) => mb_strtolower($this->normalizeCategoryName($existingName)) === $normalizedName)) {
+            throw ValidationException::withMessages([
+                'name' => 'Tên danh mục đã tồn tại trong danh mục cha này. Nếu danh mục đang ngừng hoạt động, vui lòng sử dụng lại danh mục đã có.',
+            ]);
+        }
     }
 
     public function deleteCategory($id){
