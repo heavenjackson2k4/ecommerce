@@ -7,6 +7,7 @@ use Exception;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -20,7 +21,7 @@ class CategoryService{
     public function getCategoryManagementData(): array
     {
         $categories = Category::query()
-            ->select(['id', 'parent_id', 'name', 'slug', 'status'])
+            ->select(['id', 'parent_id', 'name', 'slug', 'description', 'status'])
             ->orderBy('name')
             ->get();
         $children = $categories->groupBy('parent_id');
@@ -48,6 +49,7 @@ class CategoryService{
                     'id' => $category->id,
                     'name' => $category->name,
                     'slug' => $category->slug,
+                    'description' => $category->description,
                     'status' => $category->status,
                     'path' => $path,
                     'depth' => $depth,
@@ -82,6 +84,19 @@ class CategoryService{
         } catch (UniqueConstraintViolationException $e) {
             throw new \DomainException('Danh mục cùng tên vừa được tạo. Vui lòng thử lại.', 0, $e);
         }
+    }
+
+    public function updateCategoryFromForm(int $id, array $data)
+    {
+        $categoryIds = array_column($this->getCategoryManagementData()['categoryRows'], 'id');
+        if (!in_array($id, $categoryIds, true)) {
+            throw (new ModelNotFoundException())->setModel(Category::class, [$id]);
+        }
+
+        return $this->updateCategory($id, [
+            'description' => $data['description'] ?? null,
+            'status' => $data['status'],
+        ]);
     }
 
 public function getActiveChildrenByParentSlug(string $parentSlug, ?Collection $categories = null)

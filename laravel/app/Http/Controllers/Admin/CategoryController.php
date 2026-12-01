@@ -17,24 +17,32 @@ class CategoryController extends Controller
         $this->categoryService = $categoryService;
     }
 
-    public function management()
+    public function management(Request $request)
     {
-        return view('admin.categories.index', $this->categoryService->getCategoryManagementData());
+        $data = $this->categoryService->getCategoryManagementData();
+        $editingCategoryId = $request->old('editing_category_id');
+        $data['editingCategory'] = $request->old('form_context') === 'edit' && is_scalar($editingCategoryId)
+            ? collect($data['categoryRows'])->firstWhere('id', (int) $editingCategoryId)
+            : null;
+
+        return view('admin.categories.index', $data);
     }
 
     public function storeFromForm(Request $request)
     {
+        $request->merge(['form_context' => 'create']);
         $data = $this->categoryService->getCategoryManagementData();
         $validated = $request->validate([
             'name' => 'required|string|max:100',
             'parent_id' => ['required', 'integer', Rule::in(array_column($data['parentOptions'], 'id'))],
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:10000',
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ], [
             'name.required' => 'Vui lòng nhập tên danh mục.',
             'name.max' => 'Tên danh mục không được vượt quá 100 ký tự.',
             'parent_id.required' => 'Vui lòng chọn danh mục cha.',
             'parent_id.in' => 'Danh mục cha phải đang hoạt động và thuộc Giày hoặc Quần áo.',
+            'description.max' => 'Mô tả không được vượt quá 10.000 ký tự.',
             'status.in' => 'Trạng thái danh mục không hợp lệ.',
         ]);
 
@@ -45,6 +53,23 @@ class CategoryController extends Controller
         }
 
         return redirect()->route('admin.categories.index')->with('success', 'Thêm danh mục thành công.');
+    }
+
+    public function updateFromForm(Request $request, int $id)
+    {
+        $request->merge(['form_context' => 'edit', 'editing_category_id' => $id]);
+        $validated = $request->validateWithBag('editCategory', [
+            'description' => 'nullable|string|max:10000',
+            'status' => ['required', Rule::in(['active', 'inactive'])],
+        ], [
+            'description.max' => 'Mô tả không được vượt quá 10.000 ký tự.',
+            'status.required' => 'Vui lòng chọn trạng thái danh mục.',
+            'status.in' => 'Trạng thái danh mục không hợp lệ.',
+        ]);
+
+        $this->categoryService->updateCategoryFromForm($id, $validated);
+
+        return redirect()->route('admin.categories.index')->with('success', 'Cập nhật danh mục thành công.');
     }
 
     public function index()

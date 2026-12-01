@@ -49,9 +49,11 @@ class CategoryManagementTest extends TestCase
     {
         $this->get(route('admin.categories.index'))->assertRedirect(route('login'));
         $this->post(route('admin.categories.store'), $this->payload())->assertRedirect(route('login'));
+        $this->patch(route('admin.categories.update', 4), ['status' => 'inactive'])->assertRedirect(route('login'));
         $this->actingAs(new User(['name' => 'Customer', 'role' => 'customer']));
         $this->get(route('admin.categories.index'))->assertForbidden();
         $this->post(route('admin.categories.store'), $this->payload())->assertForbidden();
+        $this->patch(route('admin.categories.update', 4), ['status' => 'inactive'])->assertForbidden();
         $this->assertDatabaseCount('categories', 9);
     }
 
@@ -123,6 +125,129 @@ class CategoryManagementTest extends TestCase
         $this->post(route('admin.categories.store'), $this->payload(['name' => str_repeat('a', 101), 'status' => 'unknown']))
             ->assertSessionHasErrors(['name', 'status']);
         $this->assertDatabaseCount('categories', 11);
+    }
+
+    public function test_edit_updates_only_description_and_status_with_a_fixed_query_count(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $description = "Dòng một\n\"Mô tả\" <script>alert(9)</script>";
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->patch(route('admin.categories.update', 4), [
+            'description' => $description,
+            'status' => 'inactive',
+            'name' => 'Attempted rename',
+            'slug' => 'attempted-slug',
+            'parent_id' => 2,
+        ])->assertRedirect(route('admin.categories.index'))->assertSessionHas('success');
+
+        $this->assertCount(3, DB::getQueryLog());
+        $this->assertDatabaseHas('categories', [
+            'id' => 4, 'name' => 'Nike', 'slug' => 'nike', 'parent_id' => 3,
+            'description' => $description, 'status' => 'inactive',
+        ]);
+        $html = $this->get(route('admin.categories.index'))->assertOk()->assertDontSee('<script>alert(9)</script>', false)->getContent();
+        $document = new \DOMDocument();
+        @$document->loadHTML($html);
+        $xpath = new \DOMXPath($document);
+        $trigger = $xpath->query('//button[@data-category-id="4"]')->item(0);
+        $this->assertSame($description, $trigger->getAttribute('data-description'));
+    }
+
+    public function test_editing_a_root_preserves_child_statuses_and_allows_reactivation(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $this->patch(route('admin.categories.update', 1), ['description' => 'Nhóm giày', 'status' => 'inactive'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('categories', ['id' => 4, 'status' => 'active']);
+        $data = app(CategoryService::class)->getCategoryManagementData();
+        $this->assertContains(4, array_column($data['categoryRows'], 'id'));
+        $this->assertNotContains(4, array_column($data['parentOptions'], 'id'));
+        $this->assertTrue(app(CategoryService::class)->getActiveChildrenByParentSlug('giay')->isEmpty());
+
+        $this->get(route('admin.categories.index'))->assertOk()->assertSee('Chỉnh sửa');
+        $this->patch(route('admin.categories.update', 1), ['description' => 'Nhóm giày', 'status' => 'active'])
+            ->assertSessionHasNoErrors();
+        $this->assertContains(4, app(CategoryService::class)->getActiveChildrenByParentSlug('giay')->pluck('id')->all());
+    }
+
+    public function test_invalid_edit_keeps_its_error_bag_values_and_route_identity(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $description = str_repeat('a', 10001);
+        $this->from(route('admin.categories.index'))->patch(route('admin.categories.update', 4), [
+            'description' => $description, 'status' => 'invalid',
+            'form_context' => 'create', 'editing_category_id' => 999,
+        ])->assertRedirect(route('admin.categories.index'))
+            ->assertSessionHasErrors(['description', 'status'], null, 'editCategory')
+            ->assertSessionHasInput('form_context', 'edit')
+            ->assertSessionHasInput('editing_category_id', 4);
+        $this->assertDatabaseHas('categories', ['id' => 4, 'description' => null, 'status' => 'active']);
+
+        $html = $this->get(route('admin.categories.index'))->assertOk()->getContent();
+        $document = new \DOMDocument();
+        @$document->loadHTML($html);
+        $xpath = new \DOMXPath($document);
+        $createDescription = $xpath->query('//dialog[@id="create-category-dialog"]//textarea[@name="description"]')->item(0);
+        $editDescription = $xpath->query('//dialog[.//input[@name="_method" and @value="PATCH"]]//textarea[@name="description"]')->item(0);
+        $this->assertNotNull($createDescription);
+        $this->assertNotNull($editDescription);
+        $this->assertSame('', $createDescription->textContent);
+        $this->assertSame($description, $editDescription->textContent);
+    }
+
+    public function test_failed_creation_retains_create_values_without_prefilling_edit_form(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $this->from(route('admin.categories.index'))->post(route('admin.categories.store'), [
+            'name' => '', 'parent_id' => 3, 'description' => 'Bản nhập mới', 'status' => 'active',
+        ])->assertSessionHasErrors('name')->assertSessionHasInput('form_context', 'create');
+
+        $html = $this->get(route('admin.categories.index'))->assertOk()->getContent();
+        $document = new \DOMDocument();
+        @$document->loadHTML($html);
+        $xpath = new \DOMXPath($document);
+        $createDescription = $xpath->query('//dialog[@id="create-category-dialog"]//textarea[@name="description"]')->item(0);
+        $editDescription = $xpath->query('//dialog[.//input[@name="_method" and @value="PATCH"]]//textarea[@name="description"]')->item(0);
+        $this->assertSame('Bản nhập mới', $createDescription->textContent);
+        $this->assertSame('', $editDescription->textContent);
+    }
+
+    public function test_edits_cannot_target_missing_or_unmanaged_categories(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        foreach ([8, 9, 999] as $id) {
+            $this->patch(route('admin.categories.update', $id), ['description' => 'No change', 'status' => 'inactive'])
+                ->assertNotFound();
+        }
+        $this->assertDatabaseHas('categories', ['id' => 8, 'status' => 'active', 'description' => null]);
+        $this->assertDatabaseHas('categories', ['id' => 9, 'status' => 'active', 'description' => null]);
+    }
+
+    public function test_description_can_be_cleared_and_repeated_edits_do_not_create_categories(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        DB::table('categories')->where('id', 4)->update(['description' => 'Old description']);
+        $this->patch(route('admin.categories.update', 4), ['description' => '', 'status' => 'active'])->assertSessionHasNoErrors();
+        $this->patch(route('admin.categories.update', 4), ['description' => '', 'status' => 'active'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('categories', ['id' => 4, 'description' => null, 'status' => 'active']);
+        $this->assertDatabaseCount('categories', 9);
+    }
+
+    public function test_malformed_array_input_renders_validation_errors_without_crashing(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $this->from(route('admin.categories.index'))->post(route('admin.categories.store'), [
+            'name' => ['invalid'], 'parent_id' => [1], 'description' => ['invalid'], 'status' => ['active'],
+        ])->assertSessionHasErrors(['name', 'parent_id', 'description', 'status']);
+        $this->get(route('admin.categories.index'))->assertOk();
+
+        $this->from(route('admin.categories.index'))->patch(route('admin.categories.update', 4), [
+            'description' => ['invalid'], 'status' => ['active'],
+        ])->assertSessionHasErrors(['description', 'status'], null, 'editCategory');
+        $this->get(route('admin.categories.index'))->assertOk();
+        $this->assertDatabaseHas('categories', ['id' => 4, 'description' => null, 'status' => 'active']);
     }
 
     private function payload(array $overrides = []): array

@@ -64,6 +64,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
 
     Route::get('/categories', [CategoryController::class, 'management'])->name('admin.categories.index');
     Route::post('/categories', [CategoryController::class, 'storeFromForm'])->name('admin.categories.store');
+    Route::patch('/categories/{id}', [CategoryController::class, 'updateFromForm'])->whereNumber('id')->name('admin.categories.update');
 
     // Nhập quần áo - gọi controller để truyền categories
     Route::get('/nhap-quan-ao', [ProductController::class, 'createCloth'])->name('admin.nhap-quan-ao');
