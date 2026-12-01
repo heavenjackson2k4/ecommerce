@@ -204,11 +204,57 @@ class CategoryManagementTest extends TestCase
                 ->assertSessionHasInput('form_context', 'edit')
                 ->assertSessionHasInput('editing_category_id', $id);
             $this->assertDatabaseHas('categories', ['id' => $id, 'status' => 'active', 'description' => null]);
-            $this->get(route('admin.categories.index'))->assertOk()->assertSee('Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.');
+            $html = $this->get(route('admin.categories.index'))->assertOk()
+                ->assertSee('Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.')->getContent();
+            $document = new \DOMDocument();
+            @$document->loadHTML($html);
+            $xpath = new \DOMXPath($document);
+            $active = $xpath->query('//dialog[@id="edit-category-dialog"]//input[@name="status" and @value="active"]')->item(0);
+            $inactive = $xpath->query('//dialog[@id="edit-category-dialog"]//input[@name="status" and @value="inactive"]')->item(0);
+            $this->assertTrue($active->hasAttribute('checked'));
+            $this->assertFalse($active->hasAttribute('disabled'));
+            $this->assertTrue($inactive->hasAttribute('disabled'));
+            $this->assertFalse($inactive->hasAttribute('checked'));
+            $description = $xpath->query('//dialog[@id="edit-category-dialog"]//textarea[@name="description"]')->item(0);
+            $this->assertFalse($description->hasAttribute('disabled'));
+            $this->assertSame('Không được lưu khi có lỗi', $description->textContent);
         }
         $this->patch(route('admin.categories.update', 1), ['description' => 'Mô tả nhóm giày', 'status' => 'active'])
             ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('categories', ['id' => 1, 'description' => 'Mô tả nhóm giày', 'status' => 'active']);
+    }
+
+    public function test_category_badges_distinguish_saved_status_from_inherited_unavailability(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        DB::table('categories')->where('id', 3)->update(['status' => 'inactive']);
+        DB::table('categories')->insert([
+            'id' => 10, 'parent_id' => 3, 'name' => 'Adidas đã ngưng', 'slug' => 'adidas-da-ngung', 'status' => 'inactive',
+        ]);
+        $data = app(CategoryService::class)->getCategoryManagementData();
+        $child = collect($data['categoryRows'])->firstWhere('id', 10);
+        $this->assertFalse($child['ancestors_active']);
+        $this->assertSame('inactive', $child['status']);
+
+        $html = $this->get(route('admin.categories.index'))->assertOk()->getContent();
+        $document = new \DOMDocument();
+        @$document->loadHTML($html);
+        $xpath = new \DOMXPath($document);
+        foreach ([1 => 'Đang hoạt động', 3 => 'Ngừng hoạt động', 4 => 'Ngưng theo danh mục cha', 10 => 'Ngừng hoạt động'] as $id => $label) {
+            $row = $xpath->query('//tr[.//button[@data-category-id="' . $id . '"]]')->item(0);
+            $this->assertStringContainsString($label, $row->textContent);
+        }
+        $rootTrigger = $xpath->query('//button[@data-category-id="1"]')->item(0);
+        $childTrigger = $xpath->query('//button[@data-category-id="4"]')->item(0);
+        $inactiveChildTrigger = $xpath->query('//button[@data-category-id="10"]')->item(0);
+        $this->assertSame('true', $rootTrigger->getAttribute('data-is-root'));
+        $this->assertSame('false', $childTrigger->getAttribute('data-is-root'));
+        $this->assertSame('false', $childTrigger->getAttribute('data-ancestors-active'));
+        $this->assertSame('active', $childTrigger->getAttribute('data-status'));
+        $this->assertSame('inactive', $childTrigger->getAttribute('data-effective-status'));
+        $this->assertSame('inactive', $inactiveChildTrigger->getAttribute('data-status'));
+        $this->assertSame('false', $inactiveChildTrigger->getAttribute('data-ancestors-active'));
+        $this->assertDatabaseHas('categories', ['id' => 4, 'status' => 'active']);
     }
 
     public function test_direct_api_updates_cannot_stop_roots_or_apply_partial_changes(): void
