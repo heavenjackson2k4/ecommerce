@@ -52,6 +52,7 @@ class CategoryService{
                     'description' => $category->description,
                     'status' => $category->status,
                     'effective_status' => $available ? 'active' : 'inactive',
+                    'ancestors_active' => $ancestorsActive,
                     'is_root' => $depth === 0,
                     'path' => $path,
                     'depth' => $depth,

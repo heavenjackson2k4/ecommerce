@@ -37,7 +37,12 @@
                 </thead>
                 <tbody class="divide-y divide-gray-200">
                     @forelse ($categoryRows as $row)
-                        @php($indentLevel = min(max((int) ($row['depth'] ?? 0), 0), 6))
+                        @php
+                            $indentLevel = min(max((int) ($row['depth'] ?? 0), 0), 6);
+                            $effectiveStatus = ($row['effective_status'] ?? $row['status']) === 'active' ? 'active' : 'inactive';
+                            $isRoot = (bool) ($row['is_root'] ?? false);
+                            $ancestorsActive = (bool) ($row['ancestors_active'] ?? true);
+                        @endphp
                         <tr class="hover:bg-gray-50">
                             <td class="px-4 py-3 align-top">
                                 <div class="flex items-start gap-2" style="padding-left: {{ $indentLevel * 1.25 }}rem;">
@@ -60,14 +65,21 @@
                             <td class="px-4 py-3 align-top font-mono text-xs text-gray-600 break-all">
                                 {{ $row['slug'] }}
                             </td>
-                            <td class="px-4 py-3 align-top whitespace-nowrap">
-                                @if ($row['status'] === 'active')
-                                    <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-                                        Đang hoạt động
+                            <td class="px-4 py-3 align-middle whitespace-nowrap">
+                                @if ($row['status'] !== 'active')
+                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium leading-4 text-slate-600">
+                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true"></span>
+                                        Ngừng hoạt động
+                                    </span>
+                                @elseif ($effectiveStatus !== 'active')
+                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium leading-4 text-amber-800">
+                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
+                                        Ngưng theo danh mục cha
                                     </span>
                                 @else
-                                    <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-500/20">
-                                        Ngừng hoạt động
+                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium leading-4 text-emerald-700">
+                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                                        Đang hoạt động
                                     </span>
                                 @endif
                             </td>
@@ -80,6 +92,9 @@
                                     data-category-path="{{ $row['path'] }}"
                                     data-description="{{ $row['description'] ?? '' }}"
                                     data-status="{{ $row['status'] }}"
+                                    data-effective-status="{{ $effectiveStatus }}"
+                                    data-is-root="{{ $isRoot ? 'true' : 'false' }}"
+                                    data-ancestors-active="{{ $ancestorsActive ? 'true' : 'false' }}"
                                     data-update-url="{{ route('admin.categories.update', $row['id']) }}"
                                     aria-label="Chỉnh sửa {{ $row['name'] }}"
                                     title="Chỉnh sửa {{ $row['name'] }}"
