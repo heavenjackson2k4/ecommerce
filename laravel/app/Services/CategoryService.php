@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Category;
 use Exception;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +15,73 @@ class CategoryService{
 
     public function getAllCategories(){
         return Category::with('parent')->get();
+    }
+
+    public function getCategoryManagementData(): array
+    {
+        $categories = Category::query()
+            ->select(['id', 'parent_id', 'name', 'slug', 'status'])
+            ->orderBy('name')
+            ->get();
+        $children = $categories->groupBy('parent_id');
+        $categoryRows = [];
+        $parentOptions = [];
+        $visited = [];
+
+        foreach (['giay', 'quan-ao'] as $rootSlug) {
+            $root = $categories->firstWhere('slug', $rootSlug);
+            if (!$root || $root->parent_id !== null) {
+                continue;
+            }
+
+            $pending = [[$root, 0, '', true]];
+            while ($pending) {
+                [$category, $depth, $parentPath, $ancestorsActive] = array_pop($pending);
+                if (isset($visited[$category->id])) {
+                    continue;
+                }
+
+                $visited[$category->id] = true;
+                $path = $parentPath === '' ? $category->name : $parentPath . ' / ' . $category->name;
+                $available = $ancestorsActive && $category->status === 'active';
+                $categoryRows[] = [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                    'slug' => $category->slug,
+                    'status' => $category->status,
+                    'path' => $path,
+                    'depth' => $depth,
+                    'root_slug' => $rootSlug,
+                ];
+                if ($available) {
+                    $parentOptions[] = ['id' => $category->id, 'label' => $path, 'root_slug' => $rootSlug];
+                }
+
+                foreach ($children->get($category->id, collect())->reverse() as $child) {
+                    $pending[] = [$child, $depth + 1, $path, $available];
+                }
+            }
+        }
+
+        return compact('categoryRows', 'parentOptions');
+    }
+
+    public function createCategoryFromForm(array $data)
+    {
+        $baseSlug = Str::substr(Str::slug($data['name']) ?: 'danh-muc', 0, 85);
+        $existingSlugs = Category::query()->where('slug', 'like', $baseSlug . '%')->pluck('slug')->all();
+        $slug = $baseSlug;
+        $suffix = 2;
+        while (in_array($slug, $existingSlugs, true)) {
+            $slug = $baseSlug . '-' . $suffix++;
+        }
+
+        $data['slug'] = $slug;
+        try {
+            return $this->createCategory($data);
+        } catch (UniqueConstraintViolationException $e) {
+            throw new \DomainException('Danh mục cùng tên vừa được tạo. Vui lòng thử lại.', 0, $e);
+        }
     }
 
 public function getActiveChildrenByParentSlug(string $parentSlug, ?Collection $categories = null)

@@ -3,7 +3,7 @@
         <a href="/" class="text-xl font-bold text-gray-800">LOGO</a>
     </div>
     <nav class="p-4 space-y-2" x-data="{
-        openProduct: {{ request()->routeIs('admin.nhap-*') ? 'true' : 'false' }},
+        openProduct: {{ request()->routeIs('admin.nhap-*', 'admin.categories.*') ? 'true' : 'false' }},
         openInventory: {{ request()->routeIs('admin.inventory.*') ? 'true' : 'false' }}
     }">
         <!-- Dashboard -->
@@ -28,6 +28,9 @@
                 </svg>
             </button>
             <div x-show="openProduct" x-cloak class="ml-6 mt-1 space-y-1">
+                <a href="{{ route('admin.categories.index') }}" class="block px-4 py-2 rounded-lg hover:bg-gray-100 {{ request()->routeIs('admin.categories.*') ? 'bg-gray-100 font-semibold' : '' }}">
+                    Danh mục sản phẩm
+                </a>
                 <a href="{{ route('admin.nhap-quan-ao') }}" class="block px-4 py-2 rounded-lg hover:bg-gray-100 {{ request()->routeIs('admin.nhap-quan-ao') ? 'bg-gray-100' : '' }}">
                     Nhập quần áo
                 </a>
