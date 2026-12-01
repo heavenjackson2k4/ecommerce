@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
-use App\Models\Category;
 use App\Models\Product;
 use App\Services\CategoryService;
 use App\Services\RecommendationEventService;
@@ -37,16 +36,15 @@ class ProductController extends Controller
             $request->user()
         );
 
-        $categories = Category::where('status', 'active')->orderBy('name')->get();
-        if ($request->has('category')) {
+        $categories = $this->categoryService->getActiveCategories();
+        if ($request->filled('category')) {
             $category = $categories->firstWhere('slug', $request->category);
-            if ($category) {
-                $categoryIds = $this->categoryService
-                    ->getActiveChildrenByParentSlug($category->slug, $categories)
-                    ->pluck('id');
-                $categoryIds->push($category->id);
-                $query->whereIn('category_id', $categoryIds);
-            }
+            abort_unless($category, 404);
+            $categoryIds = $this->categoryService
+                ->getActiveChildrenByParentSlug($category->slug, $categories)
+                ->pluck('id');
+            $categoryIds->push($category->id);
+            $query->whereIn('category_id', $categoryIds);
         }
 
         if ($request->has('price')) {

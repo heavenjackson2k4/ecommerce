@@ -155,21 +155,82 @@ class CategoryManagementTest extends TestCase
         $this->assertSame($description, $trigger->getAttribute('data-description'));
     }
 
-    public function test_editing_a_root_preserves_child_statuses_and_allows_reactivation(): void
+    public function test_stopping_a_parent_hides_the_branch_and_preserves_individual_statuses_and_products(): void
     {
         $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
-        $this->patch(route('admin.categories.update', 1), ['description' => 'Nhóm giày', 'status' => 'inactive'])
+        DB::table('categories')->insert([
+            ['id' => 10, 'parent_id' => 3, 'name' => 'Adidas đã ngưng', 'slug' => 'adidas-da-ngung', 'status' => 'inactive'],
+            ['id' => 11, 'parent_id' => 10, 'name' => 'Ẩn theo Adidas', 'slug' => 'an-theo-adidas', 'status' => 'active'],
+        ]);
+        Schema::create('products', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('category_id');
+            $table->string('status');
+        });
+        DB::table('products')->insert(['id' => 1, 'category_id' => 4, 'status' => 'active']);
+        $this->patch(route('admin.categories.update', 3), ['description' => 'Nhóm bóng đá', 'status' => 'inactive'])
             ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('categories', ['id' => 4, 'status' => 'active']);
-        $data = app(CategoryService::class)->getCategoryManagementData();
-        $this->assertContains(4, array_column($data['categoryRows'], 'id'));
-        $this->assertNotContains(4, array_column($data['parentOptions'], 'id'));
-        $this->assertTrue(app(CategoryService::class)->getActiveChildrenByParentSlug('giay')->isEmpty());
+        $this->assertDatabaseHas('categories', ['id' => 10, 'status' => 'inactive']);
+        $this->assertDatabaseHas('products', ['id' => 1, 'category_id' => 4, 'status' => 'active']);
 
-        $this->get(route('admin.categories.index'))->assertOk()->assertSee('Chỉnh sửa');
-        $this->patch(route('admin.categories.update', 1), ['description' => 'Nhóm giày', 'status' => 'active'])
+        $service = app(CategoryService::class);
+        $data = $service->getCategoryManagementData();
+        $child = collect($data['categoryRows'])->firstWhere('id', 4);
+        $this->assertSame('active', $child['status']);
+        $this->assertSame('inactive', $child['effective_status']);
+        $this->assertFalse($child['is_root']);
+        $this->assertTrue($data['categoryRows'][0]['is_root']);
+        $this->assertNotContains(4, array_column($data['parentOptions'], 'id'));
+        $this->assertNotContains(4, $service->getActiveCategories()->pluck('id')->all());
+        $this->assertTrue($service->getActiveChildrenByParentSlug('giay-da-bong')->isEmpty());
+
+        $this->patch(route('admin.categories.update', 3), ['description' => 'Nhóm bóng đá', 'status' => 'active'])
             ->assertSessionHasNoErrors();
-        $this->assertContains(4, app(CategoryService::class)->getActiveChildrenByParentSlug('giay')->pluck('id')->all());
+        $this->assertContains(4, $service->getActiveCategories()->pluck('id')->all());
+        $this->assertNotContains(10, $service->getActiveCategories()->pluck('id')->all());
+        $this->assertNotContains(11, $service->getActiveCategories()->pluck('id')->all());
+        $this->assertDatabaseHas('products', ['id' => 1, 'status' => 'active']);
+    }
+
+    public function test_both_roots_cannot_be_stopped_from_the_form_and_errors_keep_the_edit_context(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        foreach ([1, 2] as $id) {
+            $this->from(route('admin.categories.index'))->patch(route('admin.categories.update', $id), [
+                'description' => 'Không được lưu khi có lỗi', 'status' => 'inactive',
+            ])->assertRedirect(route('admin.categories.index'))
+                ->assertSessionHasErrors(['status'], null, 'editCategory')
+                ->assertSessionHasInput('form_context', 'edit')
+                ->assertSessionHasInput('editing_category_id', $id);
+            $this->assertDatabaseHas('categories', ['id' => $id, 'status' => 'active', 'description' => null]);
+            $this->get(route('admin.categories.index'))->assertOk()->assertSee('Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.');
+        }
+        $this->patch(route('admin.categories.update', 1), ['description' => 'Mô tả nhóm giày', 'status' => 'active'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('categories', ['id' => 1, 'description' => 'Mô tả nhóm giày', 'status' => 'active']);
+    }
+
+    public function test_direct_api_updates_cannot_stop_roots_or_apply_partial_changes(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        foreach ([1, 2] as $id) {
+            $this->patchJson('/api/admin/categories/' . $id, [
+                'status' => 'inactive', 'parent_id' => 3, 'description' => 'Không được lưu',
+            ])->assertUnprocessable()->assertJsonValidationErrors('status');
+            $this->assertDatabaseHas('categories', ['id' => $id, 'status' => 'active', 'parent_id' => null, 'description' => null]);
+        }
+        $this->patchJson('/api/admin/categories/3', ['status' => 'inactive'])->assertOk();
+        $this->assertDatabaseHas('categories', ['id' => 3, 'status' => 'inactive']);
+        $this->assertNotContains(4, app(CategoryService::class)->getActiveCategories()->pluck('id')->all());
+    }
+
+    public function test_unavailable_category_urls_do_not_bypass_inactive_ancestors(): void
+    {
+        DB::table('categories')->where('id', 3)->update(['status' => 'inactive']);
+        foreach (['giay-da-bong', 'nike', 'an-theo-cha'] as $slug) {
+            $this->get(route('products.index', ['category' => $slug]))->assertNotFound();
+        }
     }
 
     public function test_invalid_edit_keeps_its_error_bag_values_and_route_identity(): void

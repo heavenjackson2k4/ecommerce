@@ -114,6 +114,35 @@ class CategoryServiceTest extends TestCase
         $this->assertCount(0, $connection->getQueryLog());
     }
 
+    public function test_active_categories_exclude_inactive_branches_orphans_and_cycles_in_one_query(): void
+    {
+        $connection = $this->database->getConnection();
+        $connection->table('categories')->insert([
+            ['id' => 15, 'parent_id' => 8, 'name' => 'Hidden grandchild', 'slug' => 'hidden-grandchild', 'status' => 'active'],
+            ['id' => 16, 'parent_id' => 999, 'name' => 'Orphan', 'slug' => 'orphan', 'status' => 'active'],
+            ['id' => 17, 'parent_id' => 18, 'name' => 'Cycle A', 'slug' => 'cycle-a', 'status' => 'active'],
+            ['id' => 18, 'parent_id' => 17, 'name' => 'Cycle B', 'slug' => 'cycle-b', 'status' => 'active'],
+        ]);
+        $connection->enableQueryLog();
+        $connection->flushQueryLog();
+        $ids = $this->service->getActiveCategories()->pluck('id')->all();
+        $this->assertCount(1, $connection->getQueryLog());
+        $this->assertEqualsCanonicalizing([1, 2, 3, 4, 5, 6, 9, 10, 11], $ids);
+        $this->assertTrue($this->service->getActiveChildrenByParentSlug('hidden-descendant')->isEmpty());
+    }
+
+    public function test_preloaded_active_categories_still_exclude_children_of_missing_inactive_parents_without_queries(): void
+    {
+        $categories = \App\Models\Category::where('status', 'active')->orderBy('name')->get();
+        $connection = $this->database->getConnection();
+        $connection->enableQueryLog();
+        $connection->flushQueryLog();
+        $this->assertNotContains(8, $this->service->getActiveCategories($categories)->pluck('id')->all());
+        $this->assertNotContains(13, $this->service->getActiveCategories($categories)->pluck('id')->all());
+        $this->assertSame([3, 4, 11], $this->service->getActiveChildrenByParentSlug('giay', $categories)->pluck('id')->all());
+        $this->assertCount(0, $connection->getQueryLog());
+    }
+
     public function test_existing_in_rule_accepts_grandchildren_and_rejects_the_wrong_branch(): void
     {
         $factory = new Factory(new Translator(new ArrayLoader(), 'en'));

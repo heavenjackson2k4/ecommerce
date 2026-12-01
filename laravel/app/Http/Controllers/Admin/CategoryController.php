@@ -76,7 +76,11 @@ class CategoryController extends Controller
             'status.in' => 'Trạng thái danh mục không hợp lệ.',
         ]);
 
-        $this->categoryService->updateCategoryFromForm($id, $validated);
+        try {
+            $this->categoryService->updateCategoryFromForm($id, $validated);
+        } catch (\DomainException $e) {
+            throw ValidationException::withMessages(['status' => $e->getMessage()])->errorBag('editCategory');
+        }
 
         return redirect()->route('admin.categories.index')->with('success', 'Cập nhật danh mục thành công.');
     }
@@ -117,7 +121,11 @@ class CategoryController extends Controller
             'status' => ['sometimes', Rule::in(['active', 'inactive'])],
         ]);
 
-        $category = $this->categoryService->updateCategory($id, $validated);
+        try {
+            $category = $this->categoryService->updateCategory($id, $validated);
+        } catch (\DomainException $e) {
+            throw ValidationException::withMessages(['status' => $e->getMessage()]);
+        }
         return response()->json(['message' => 'Category updated.', 'data' => $category]);
     }
 
