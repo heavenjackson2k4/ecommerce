@@ -34,11 +34,11 @@ function node(attributes = {}) {
     };
 }
 
-function modal({ onLoad = false, root = false, ancestorsActive = true, oldStatus = 'active' } = {}) {
+function modal({ onLoad = false, root = false, ancestorsActive = true, oldStatus = 'active', savedStatus = 'active' } = {}) {
     const dialog = node();
     dialog.dataset = {
         openOnLoad: String(onLoad), editingIsRoot: String(root),
-        editingAncestorsActive: String(ancestorsActive), editingCategoryId: '1',
+        editingAncestorsActive: String(ancestorsActive), editingCategoryId: '1', editingSavedStatus: savedStatus,
     };
     const active = Object.assign(node(), { value: 'active', checked: oldStatus === 'active' });
     const inactive = Object.assign(node(), { value: 'inactive', checked: oldStatus === 'inactive' });
@@ -48,6 +48,7 @@ function modal({ onLoad = false, root = false, ancestorsActive = true, oldStatus
     const inactiveLabel = node();
     const description = Object.assign(node(), { value: 'Mô tả đã nhập' });
     const submit = node();
+    const saved = Object.assign(node(), { value: savedStatus, disabled: true });
     const elements = new Map([
         ['[data-category-edit-form]', form], ['[data-edit-category-id]', node()],
         ['[data-edit-category-name]', node()], ['[data-edit-category-path]', node()],
@@ -55,7 +56,7 @@ function modal({ onLoad = false, root = false, ancestorsActive = true, oldStatus
         ['#edit-category-status-inactive', inactive], ['[data-edit-status-inactive-label]', inactiveLabel],
         ['[data-edit-root-note]', rootNote], ['[data-edit-ancestor-note]', ancestorNote],
         ['[data-edit-category-description]', description], ['[data-edit-description-count]', node()],
-        ['[data-category-edit-submit]', submit],
+        ['[data-category-edit-submit]', submit], ['[data-edit-category-saved-status]', saved],
     ]);
     dialog.querySelector = selector => elements.get(selector) ?? null;
     dialog.querySelectorAll = selector => selector === '[data-edit-category-status]' ? [active, inactive] : [];
@@ -74,7 +75,11 @@ function modal({ onLoad = false, root = false, ancestorsActive = true, oldStatus
         });
         document.fire('click', { target: { closest: () => trigger } });
     }
-    return { document, dialog, active, inactive, rootNote, ancestorNote, inactiveLabel, description, submit, open };
+    const successfulStatuses = () => [
+        ...[active, inactive].filter(input => !input.disabled && input.checked),
+        ...[saved].filter(input => !input.disabled),
+    ].map(input => input.value);
+    return { document, dialog, active, inactive, rootNote, ancestorNote, inactiveLabel, description, submit, saved, successfulStatuses, open };
 }
 
 test('opening a root locks only its inactive choice and preserves description editing', () => {
@@ -103,18 +108,47 @@ test('switching root to child re-enables its controls and restores its own saved
     assert.equal(ui.inactiveLabel.classList.contains('cursor-pointer'), true);
 });
 
-test('ancestor warning appears for both saved statuses without replacing their choices', () => {
+test('ancestor restriction shows stopped while submitting only the original saved status', () => {
     const ui = modal();
     for (const status of ['active', 'inactive']) {
         ui.open({ ancestorsActive: false, status });
         assert.equal(ui.ancestorNote.hidden, false);
-        assert.equal(ui.active.checked, status === 'active');
-        assert.equal(ui.inactive.checked, status === 'inactive');
-        assert.equal(ui.inactive.disabled, false);
+        assert.equal(ui.active.checked, false);
+        assert.equal(ui.inactive.checked, true);
+        assert.equal(ui.active.disabled, true);
+        assert.equal(ui.inactive.disabled, true);
+        assert.equal(ui.saved.disabled, false);
+        assert.equal(ui.saved.value, status);
+        assert.deepEqual(ui.successfulStatuses(), [status]);
+        assert.equal(ui.description.disabled, false);
         ui.dialog.close();
     }
     ui.open({ ancestorsActive: true });
     assert.equal(ui.ancestorNote.hidden, true);
+    assert.equal(ui.saved.disabled, true);
+    assert.deepEqual(ui.successfulStatuses(), ['active']);
+});
+
+test('root, inherited child and unrestricted child transitions never leak disabled or submitted states', () => {
+    const ui = modal();
+    ui.open({ root: true });
+    assert.deepEqual(ui.successfulStatuses(), ['active']);
+    ui.dialog.close();
+    ui.open({ ancestorsActive: false, status: 'active' });
+    assert.deepEqual(ui.successfulStatuses(), ['active']);
+    assert.equal(ui.inactive.checked, true);
+    ui.dialog.close();
+    ui.open({ status: 'inactive' });
+    assert.deepEqual(ui.successfulStatuses(), ['inactive']);
+    assert.equal(ui.active.disabled, false);
+    assert.equal(ui.inactive.disabled, false);
+    assert.equal(ui.saved.disabled, true);
+    ui.dialog.close();
+    ui.open({ root: true });
+    assert.equal(ui.active.checked, true);
+    assert.equal(ui.active.disabled, false);
+    assert.equal(ui.inactive.disabled, true);
+    assert.deepEqual(ui.successfulStatuses(), ['active']);
 });
 
 test('server-error root modal forces active and keeps the entered description', () => {
@@ -126,13 +160,28 @@ test('server-error root modal forces active and keeps the entered description', 
     assert.equal(ui.description.value, 'Mô tả đã nhập');
 });
 
-test('server-error child modal keeps old status input and shows its ancestor restriction', () => {
+test('server-error inherited child shows stopped and submits the saved record status', () => {
     const ui = modal({ onLoad: true, ancestorsActive: false, oldStatus: 'invalid' });
     assert.equal(ui.active.checked, false);
-    assert.equal(ui.inactive.checked, false);
-    assert.equal(ui.inactive.disabled, false);
+    assert.equal(ui.inactive.checked, true);
+    assert.equal(ui.active.disabled, true);
+    assert.equal(ui.inactive.disabled, true);
+    assert.equal(ui.saved.disabled, false);
+    assert.deepEqual(ui.successfulStatuses(), ['active']);
     assert.equal(ui.ancestorNote.hidden, false);
     assert.equal(ui.rootNote.hidden, true);
+});
+
+test('unrestricted child keeps old status input after a validation error', () => {
+    for (const oldStatus of ['inactive', 'invalid']) {
+        const ui = modal({ onLoad: true, oldStatus, savedStatus: 'active' });
+        assert.equal(ui.active.checked, false);
+        assert.equal(ui.inactive.checked, oldStatus === 'inactive');
+        assert.equal(ui.active.disabled, false);
+        assert.equal(ui.inactive.disabled, false);
+        assert.equal(ui.saved.disabled, true);
+        assert.deepEqual(ui.successfulStatuses(), oldStatus === 'inactive' ? ['inactive'] : []);
+    }
 });
 
 test('repeated initialization does not add duplicate dialog listeners', () => {

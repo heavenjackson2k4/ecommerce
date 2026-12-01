@@ -7,12 +7,18 @@
     $editCategoryPath = $editingCategory['path'] ?? '';
     $editIsRoot = (bool) ($editingCategory['is_root'] ?? false);
     $editAncestorsActive = (bool) ($editingCategory['ancestors_active'] ?? true);
-    $showEditAncestorNote = !$editIsRoot && !$editAncestorsActive;
+    $isInheritedInactive = !$editIsRoot && !$editAncestorsActive;
+    $showEditAncestorNote = $isInheritedInactive;
+    $editSavedStatus = $editIsRoot
+        ? 'active'
+        : (($editingCategory['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active');
     $editStatus = $editIsRoot
         ? 'active'
-        : ($shouldOpenEditDialog && is_scalar(old('status'))
-            ? (string) old('status')
-            : ($editingCategory['status'] ?? 'active'));
+        : ($isInheritedInactive
+            ? 'inactive'
+            : ($shouldOpenEditDialog && is_scalar(old('status'))
+                ? (string) old('status')
+                : ($editingCategory['status'] ?? 'active')));
     $editDescription = $shouldOpenEditDialog && is_scalar(old('description'))
         ? (string) old('description')
         : '';
@@ -26,6 +32,7 @@
     data-editing-category-id="{{ $editingCategory['id'] ?? '' }}"
     data-editing-is-root="{{ $editIsRoot ? 'true' : 'false' }}"
     data-editing-ancestors-active="{{ $editAncestorsActive ? 'true' : 'false' }}"
+    data-editing-saved-status="{{ $editSavedStatus }}"
     class="m-auto w-[calc(100%_-_2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-0 text-left shadow-xl backdrop:bg-slate-900/50"
 >
     <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4">
@@ -47,6 +54,13 @@
         @method('PATCH')
         <input type="hidden" name="form_context" value="edit">
         <input type="hidden" name="editing_category_id" value="{{ $editingCategory['id'] ?? '' }}" data-edit-category-id>
+        <input
+            type="hidden"
+            name="status"
+            value="{{ $editSavedStatus }}"
+            data-edit-category-saved-status
+            @disabled(!$isInheritedInactive)
+        >
 
         <div class="flex items-center gap-3.5 rounded-xl border border-gray-200 bg-[#F8F9FA] p-4">
             <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200/70 text-[#6B7280]">
@@ -69,7 +83,10 @@
                 data-edit-status-group
                 class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 {{ $shouldOpenEditDialog && $editErrors->has('status') ? 'rounded-xl ring-1 ring-[#EF4444] ring-offset-2' : '' }}"
             >
-                <label class="group relative block cursor-pointer">
+                <label
+                    data-edit-status-active-label
+                    class="group relative block {{ $isInheritedInactive ? 'cursor-not-allowed' : 'cursor-pointer' }}"
+                >
                     <input
                         type="radio"
                         id="edit-category-status-active"
@@ -78,10 +95,11 @@
                         required
                         data-edit-category-status
                         @checked($editStatus === 'active')
+                        @disabled($isInheritedInactive)
                         @if ($shouldOpenEditDialog && $editErrors->has('status')) aria-invalid="true" @endif
                         class="peer sr-only"
                     >
-                    <span class="flex items-center justify-between gap-2.5 rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm font-medium text-[#6B7280] transition hover:border-gray-300 hover:bg-[#F8F9FA] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1E293B] peer-checked:border-[#10B981] peer-checked:bg-emerald-50/70 peer-checked:text-[#1A1A1A]">
+                    <span class="flex items-center justify-between gap-2.5 rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm font-medium text-[#6B7280] transition hover:border-gray-300 hover:bg-[#F8F9FA] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1E293B] peer-checked:border-[#10B981] peer-checked:bg-emerald-50/70 peer-checked:text-[#1A1A1A] peer-disabled:cursor-not-allowed peer-disabled:border-gray-200 peer-disabled:bg-[#F8F9FA] peer-disabled:text-gray-400 peer-disabled:opacity-60 peer-disabled:hover:border-gray-200 peer-disabled:hover:bg-[#F8F9FA]">
                         <span class="flex items-center gap-2.5">
                             <span class="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-gray-300 bg-white transition group-has-checked:border-[#10B981] group-has-checked:bg-[#10B981]" aria-hidden="true"></span>
                             <span class="group-has-checked:font-semibold">Đang hoạt động</span>
@@ -94,7 +112,7 @@
 
                 <label
                     data-edit-status-inactive-label
-                    class="group relative block {{ $editIsRoot ? 'cursor-not-allowed' : 'cursor-pointer' }}"
+                    class="group relative block {{ $editIsRoot || $isInheritedInactive ? 'cursor-not-allowed' : 'cursor-pointer' }}"
                 >
                     <input
                         type="radio"
@@ -104,11 +122,11 @@
                         required
                         data-edit-category-status
                         @checked($editStatus === 'inactive')
-                        @disabled($editIsRoot)
+                        @disabled($editIsRoot || $isInheritedInactive)
                         @if ($shouldOpenEditDialog && $editErrors->has('status')) aria-invalid="true" @endif
                         class="peer sr-only"
                     >
-                    <span class="flex items-center justify-between gap-2.5 rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm font-medium text-[#6B7280] transition hover:border-gray-300 hover:bg-[#F8F9FA] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1E293B] peer-checked:border-[#1E293B] peer-checked:bg-[#F8F9FA] peer-checked:text-[#1A1A1A] peer-disabled:cursor-not-allowed peer-disabled:border-gray-200 peer-disabled:bg-[#F8F9FA] peer-disabled:text-gray-400 peer-disabled:opacity-60 peer-disabled:hover:border-gray-200 peer-disabled:hover:bg-[#F8F9FA]">
+                    <span class="flex items-center justify-between gap-2.5 rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm font-medium text-[#6B7280] transition hover:border-gray-300 hover:bg-[#F8F9FA] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1E293B] peer-checked:border-[#1E293B] peer-checked:bg-[#F8F9FA] peer-checked:text-[#1A1A1A] peer-disabled:cursor-not-allowed peer-disabled:border-gray-200 peer-disabled:bg-[#F8F9FA] peer-disabled:text-gray-400 peer-disabled:opacity-60 peer-disabled:hover:border-gray-200 peer-disabled:hover:bg-[#F8F9FA] peer-checked:peer-disabled:border-slate-400 peer-checked:peer-disabled:bg-[#F8F9FA] peer-checked:peer-disabled:text-[#1A1A1A] peer-checked:peer-disabled:opacity-90 peer-checked:peer-disabled:hover:border-slate-400 peer-checked:peer-disabled:hover:bg-[#F8F9FA]">
                         <span class="flex items-center gap-2.5">
                             <span class="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-gray-300 bg-white transition group-has-checked:border-[#1E293B] group-has-checked:bg-[#1E293B]" aria-hidden="true"></span>
                             <span class="group-has-checked:font-semibold">Ngừng hoạt động</span>
@@ -207,12 +225,14 @@
 
         const form = dialog.querySelector('[data-category-edit-form]');
         const idInput = dialog.querySelector('[data-edit-category-id]');
+        const savedStatusInput = dialog.querySelector('[data-edit-category-saved-status]');
         const nameDisplay = dialog.querySelector('[data-edit-category-name]');
         const pathDisplay = dialog.querySelector('[data-edit-category-path]');
         const statusGroup = dialog.querySelector('[data-edit-status-group]');
         const statusInputs = dialog.querySelectorAll('[data-edit-category-status]');
         const activeStatusInput = dialog.querySelector('#edit-category-status-active');
         const inactiveStatusInput = dialog.querySelector('#edit-category-status-inactive');
+        const activeStatusLabel = dialog.querySelector('[data-edit-status-active-label]');
         const inactiveStatusLabel = dialog.querySelector('[data-edit-status-inactive-label]');
         const rootNote = dialog.querySelector('[data-edit-root-note]');
         const ancestorNote = dialog.querySelector('[data-edit-ancestor-note]');
@@ -222,6 +242,16 @@
         let lastTrigger = null;
         let isSubmitting = false;
 
+        function normalizeSavedStatus(statusValue) {
+            return statusValue === 'inactive' ? 'inactive' : 'active';
+        }
+
+        function setLabelCursor(label, locked) {
+            if (!label) return;
+            label.classList.toggle('cursor-not-allowed', locked);
+            label.classList.toggle('cursor-pointer', !locked);
+        }
+
         function setNoteVisibility(element, visible) {
             if (!element) return;
             element.hidden = !visible;
@@ -229,30 +259,38 @@
             element.classList.toggle('flex', visible);
         }
 
-        function applyCategoryStatusState(isRoot, ancestorsActive, statusValue) {
+        function applyCategoryStatusState(isRoot, ancestorsActive, savedStatusValue, preserveDisplayedStatus) {
+            const isInheritedInactive = !isRoot && !ancestorsActive;
+            const normalizedSavedStatus = isRoot ? 'active' : normalizeSavedStatus(savedStatusValue);
+
             if (activeStatusInput) {
-                activeStatusInput.disabled = false;
+                activeStatusInput.disabled = isInheritedInactive;
             }
             if (inactiveStatusInput) {
-                inactiveStatusInput.disabled = isRoot;
+                inactiveStatusInput.disabled = isRoot || isInheritedInactive;
             }
-            if (inactiveStatusLabel) {
-                inactiveStatusLabel.classList.toggle('cursor-not-allowed', isRoot);
-                inactiveStatusLabel.classList.toggle('cursor-pointer', !isRoot);
+            setLabelCursor(activeStatusLabel, isInheritedInactive);
+            setLabelCursor(inactiveStatusLabel, isRoot || isInheritedInactive);
+
+            if (savedStatusInput) {
+                savedStatusInput.value = normalizedSavedStatus;
+                savedStatusInput.disabled = !isInheritedInactive;
             }
 
-            if (typeof statusValue === 'string') {
-                const resolvedStatus = isRoot ? 'active' : statusValue;
-                statusInputs.forEach(function (input) {
-                    input.checked = input.value === resolvedStatus;
-                });
-            } else if (isRoot) {
+            if (isRoot) {
                 if (activeStatusInput) activeStatusInput.checked = true;
                 if (inactiveStatusInput) inactiveStatusInput.checked = false;
+            } else if (isInheritedInactive) {
+                if (activeStatusInput) activeStatusInput.checked = false;
+                if (inactiveStatusInput) inactiveStatusInput.checked = true;
+            } else if (!preserveDisplayedStatus) {
+                statusInputs.forEach(function (input) {
+                    input.checked = input.value === normalizedSavedStatus;
+                });
             }
 
             setNoteVisibility(rootNote, isRoot);
-            setNoteVisibility(ancestorNote, !isRoot && !ancestorsActive);
+            setNoteVisibility(ancestorNote, isInheritedInactive);
         }
 
         function updateDescriptionCount() {
@@ -310,8 +348,8 @@
             if (pathDisplay) pathDisplay.textContent = trigger.getAttribute('data-category-path') ?? '';
             const isRoot = trigger.getAttribute('data-is-root') === 'true';
             const ancestorsActive = trigger.getAttribute('data-ancestors-active') !== 'false';
-            const statusValue = trigger.getAttribute('data-status') === 'inactive' ? 'inactive' : 'active';
-            applyCategoryStatusState(isRoot, ancestorsActive, statusValue);
+            const savedStatusValue = normalizeSavedStatus(trigger.getAttribute('data-status'));
+            applyCategoryStatusState(isRoot, ancestorsActive, savedStatusValue, false);
             if (descriptionField) {
                 descriptionField.value = trigger.getAttribute('data-description') ?? '';
                 updateDescriptionCount();
@@ -365,7 +403,9 @@
         if (dialog.dataset.openOnLoad === 'true' && !dialog.open) {
             applyCategoryStatusState(
                 dialog.dataset.editingIsRoot === 'true',
-                dialog.dataset.editingAncestorsActive !== 'false'
+                dialog.dataset.editingAncestorsActive !== 'false',
+                dialog.dataset.editingSavedStatus,
+                true
             );
             lastTrigger = findTriggerByCategoryId(dialog.dataset.editingCategoryId || '');
             dialog.showModal();

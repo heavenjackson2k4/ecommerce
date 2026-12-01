@@ -209,8 +209,8 @@ class CategoryManagementTest extends TestCase
             $document = new \DOMDocument();
             @$document->loadHTML($html);
             $xpath = new \DOMXPath($document);
-            $active = $xpath->query('//dialog[@id="edit-category-dialog"]//input[@name="status" and @value="active"]')->item(0);
-            $inactive = $xpath->query('//dialog[@id="edit-category-dialog"]//input[@name="status" and @value="inactive"]')->item(0);
+            $active = $xpath->query('//dialog[@id="edit-category-dialog"]//input[@type="radio" and @name="status" and @value="active"]')->item(0);
+            $inactive = $xpath->query('//dialog[@id="edit-category-dialog"]//input[@type="radio" and @name="status" and @value="inactive"]')->item(0);
             $this->assertTrue($active->hasAttribute('checked'));
             $this->assertFalse($active->hasAttribute('disabled'));
             $this->assertTrue($inactive->hasAttribute('disabled'));
@@ -240,7 +240,7 @@ class CategoryManagementTest extends TestCase
         $document = new \DOMDocument();
         @$document->loadHTML($html);
         $xpath = new \DOMXPath($document);
-        foreach ([1 => 'Đang hoạt động', 3 => 'Ngừng hoạt động', 4 => 'Ngưng theo danh mục cha', 10 => 'Ngừng hoạt động'] as $id => $label) {
+        foreach ([1 => 'Đang hoạt động', 3 => 'Ngừng hoạt động', 4 => 'Ngừng hoạt động', 10 => 'Ngừng hoạt động'] as $id => $label) {
             $row = $xpath->query('//tr[.//button[@data-category-id="' . $id . '"]]')->item(0);
             $this->assertStringContainsString($label, $row->textContent);
         }
@@ -255,6 +255,50 @@ class CategoryManagementTest extends TestCase
         $this->assertSame('inactive', $inactiveChildTrigger->getAttribute('data-status'));
         $this->assertSame('false', $inactiveChildTrigger->getAttribute('data-ancestors-active'));
         $this->assertDatabaseHas('categories', ['id' => 4, 'status' => 'active']);
+    }
+
+    public function test_inherited_stopped_form_preserves_saved_status_when_updating_description(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        DB::table('categories')->where('id', 3)->update(['status' => 'inactive']);
+        DB::table('categories')->insert([
+            'id' => 10, 'parent_id' => 3, 'name' => 'Adidas đã ngưng', 'slug' => 'adidas-da-ngung', 'status' => 'inactive',
+        ]);
+        foreach ([4 => 'active', 10 => 'inactive'] as $id => $savedStatus) {
+            $oldDescription = str_repeat('a', 10001);
+            $this->from(route('admin.categories.index'))->patch(route('admin.categories.update', $id), [
+                'status' => 'invalid', 'description' => $oldDescription,
+            ])->assertSessionHasErrors(['status', 'description'], null, 'editCategory');
+            $html = $this->get(route('admin.categories.index'))->assertOk()->getContent();
+            $document = new \DOMDocument();
+            @$document->loadHTML($html);
+            $xpath = new \DOMXPath($document);
+            $form = '//dialog[@id="edit-category-dialog"]//form';
+            $active = $xpath->query($form . '//input[@type="radio" and @name="status" and @value="active"]')->item(0);
+            $inactive = $xpath->query($form . '//input[@type="radio" and @name="status" and @value="inactive"]')->item(0);
+            $this->assertTrue($active->hasAttribute('disabled'));
+            $this->assertFalse($active->hasAttribute('checked'));
+            $this->assertTrue($inactive->hasAttribute('disabled'));
+            $this->assertTrue($inactive->hasAttribute('checked'));
+            $successful = $xpath->query($form . '//input[@name="status" and not(@disabled) and (@type="hidden" or (@type="radio" and @checked))]');
+            $this->assertSame(1, $successful->length);
+            $this->assertSame($savedStatus, $successful->item(0)->getAttribute('value'));
+            $description = $xpath->query($form . '//textarea[@name="description"]')->item(0);
+            $this->assertFalse($description->hasAttribute('disabled'));
+            $this->assertSame($oldDescription, $description->textContent);
+            $note = $xpath->query('//*[@data-edit-ancestor-note]')->item(0);
+            $this->assertFalse($note->hasAttribute('hidden'));
+            $this->assertStringNotContainsString('hidden', $note->getAttribute('class'));
+
+            $this->patch(route('admin.categories.update', $id), [
+                'description' => 'Mô tả đã sửa', 'status' => $successful->item(0)->getAttribute('value'),
+            ])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('categories', ['id' => $id, 'description' => 'Mô tả đã sửa', 'status' => $savedStatus]);
+        }
+        $this->patch(route('admin.categories.update', 3), ['description' => '', 'status' => 'active'])->assertSessionHasNoErrors();
+        $ids = app(CategoryService::class)->getActiveCategories()->pluck('id')->all();
+        $this->assertContains(4, $ids);
+        $this->assertNotContains(10, $ids);
     }
 
     public function test_direct_api_updates_cannot_stop_roots_or_apply_partial_changes(): void
