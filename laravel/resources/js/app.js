@@ -14,14 +14,6 @@ if (orderPage) {
     });
 }
 
-const categoryCreateForm = document.querySelector('[data-category-create-form]');
-if (categoryCreateForm) {
-    import('./category-name').then(({ initCategoryName }) => initCategoryName(categoryCreateForm)).catch(() => {
-        const hint = categoryCreateForm.querySelector('[data-category-name-hint]');
-        if (hint) hint.textContent = 'Chưa tải được gợi ý tên. Bạn vẫn có thể nhập tên danh mục thủ công.';
-    });
-}
-
 $(document).ready(function() {
     $.ajaxSetup({
         headers: {

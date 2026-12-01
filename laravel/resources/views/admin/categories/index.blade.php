@@ -30,7 +30,7 @@
                     <tr>
                         <th class="px-4 py-3 font-medium text-gray-500">Tên danh mục</th>
                         <th class="px-4 py-3 font-medium text-gray-500">Đường dẫn</th>
-                        <th class="px-4 py-3 font-medium text-gray-500">Slug</th>
+                        <th class="px-4 py-3 font-medium text-gray-500">Mô tả</th>
                         <th class="px-4 py-3 font-medium text-gray-500">Trạng thái</th>
                         <th class="w-24 px-4 py-3 text-center font-medium text-gray-500 whitespace-nowrap">Thao tác</th>
                     </tr>
@@ -42,6 +42,8 @@
                             $effectiveStatus = ($row['effective_status'] ?? $row['status']) === 'active' ? 'active' : 'inactive';
                             $isRoot = (bool) ($row['is_root'] ?? false);
                             $ancestorsActive = (bool) ($row['ancestors_active'] ?? true);
+                            $descriptionPreview = \Illuminate\Support\Str::squish((string) ($row['description'] ?? ''));
+                            $hasDescription = $descriptionPreview !== '';
                         @endphp
                         <tr class="hover:bg-gray-50">
                             <td class="px-4 py-3 align-top">
@@ -62,8 +64,15 @@
                             <td class="max-w-md px-4 py-3 align-top text-gray-600 break-words">
                                 {{ $row['path'] }}
                             </td>
-                            <td class="px-4 py-3 align-top font-mono text-xs text-gray-600 break-all">
-                                {{ $row['slug'] }}
+                            <td class="max-w-sm px-4 py-3 align-top text-gray-600">
+                                @if ($hasDescription)
+                                    <p
+                                        class="line-clamp-2 min-w-[12rem] max-w-xs leading-5 [overflow-wrap:anywhere]"
+                                        title="{{ $descriptionPreview }}"
+                                    >{{ $descriptionPreview }}</p>
+                                @else
+                                    <span class="text-gray-500">—</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 align-middle whitespace-nowrap">
                                 @if ($effectiveStatus === 'active')
