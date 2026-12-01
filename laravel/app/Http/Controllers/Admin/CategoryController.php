@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\CategoryService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -31,6 +32,9 @@ class CategoryController extends Controller
     public function storeFromForm(Request $request)
     {
         $request->merge(['form_context' => 'create']);
+        if (is_string($request->input('name'))) {
+            $request->merge(['name' => Str::squish($request->input('name'))]);
+        }
         $data = $this->categoryService->getCategoryManagementData();
         $validated = $request->validate([
             'name' => 'required|string|max:100',
@@ -45,6 +49,11 @@ class CategoryController extends Controller
             'description.max' => 'Mô tả không được vượt quá 10.000 ký tự.',
             'status.in' => 'Trạng thái danh mục không hợp lệ.',
         ]);
+
+        $parent = collect($data['parentOptions'])->firstWhere('id', (int) $validated['parent_id']);
+        if (mb_strtolower($validated['name']) === mb_strtolower(Str::squish($parent['name']))) {
+            throw ValidationException::withMessages(['name' => 'Vui lòng nhập tên riêng cho danh mục con, khác với tên danh mục cha.']);
+        }
 
         try {
             $this->categoryService->createCategoryFromForm($validated);

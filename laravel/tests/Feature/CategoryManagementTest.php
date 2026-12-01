@@ -250,6 +250,50 @@ class CategoryManagementTest extends TestCase
         $this->assertDatabaseHas('categories', ['id' => 4, 'description' => null, 'status' => 'active']);
     }
 
+    public function test_parent_field_comes_first_and_exposes_own_name_separately_from_breadcrumb(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $data = app(CategoryService::class)->getCategoryManagementData();
+        $option = collect($data['parentOptions'])->firstWhere('id', 4);
+        $this->assertSame('Nike', $option['name']);
+        $this->assertSame('Giày / Giày đá bóng / Nike', $option['label']);
+
+        $html = $this->get(route('admin.categories.index'))->assertOk()->getContent();
+        $document = new \DOMDocument();
+        @$document->loadHTML($html);
+        $xpath = new \DOMXPath($document);
+        $fields = $xpath->query('//form[@data-category-create-form]//*[self::select or self::input][@name="parent_id" or @name="name"]');
+        $this->assertSame('parent_id', $fields->item(0)->getAttribute('name'));
+        $this->assertSame('name', $fields->item(1)->getAttribute('name'));
+        $parent = $xpath->query('//select[@name="parent_id"]/option[@value="4"]')->item(0);
+        $this->assertSame('Nike', $parent->getAttribute('data-category-name'));
+    }
+
+    public function test_creation_rejects_a_name_that_is_only_the_selected_parent(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        foreach ([[3, 'Giày đá bóng'], [3, '  GIÀY    ĐÁ BÓNG  '], [4, 'NIKE'], [1, 'giày']] as [$parent, $name]) {
+            $this->from(route('admin.categories.index'))->post(route('admin.categories.store'), $this->payload([
+                'parent_id' => $parent, 'name' => $name,
+            ]))->assertSessionHasErrors('name')->assertSessionHasInput('form_context', 'create');
+        }
+        $this->assertDatabaseCount('categories', 9);
+    }
+
+    public function test_category_names_normalize_spaces_and_still_allow_custom_names(): void
+    {
+        $this->actingAs(new User(['name' => 'Admin', 'role' => 'admin']));
+        $this->post(route('admin.categories.store'), $this->payload([
+            'parent_id' => 3, 'name' => '  Giày  đá   bóng    Adidas  ',
+        ]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('categories', ['name' => 'Giày đá bóng Adidas', 'parent_id' => 3]);
+
+        $this->post(route('admin.categories.store'), $this->payload([
+            'parent_id' => 3, 'name' => 'Adidas',
+        ]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('categories', ['name' => 'Adidas', 'parent_id' => 3]);
+    }
+
     private function payload(array $overrides = []): array
     {
         return array_replace([

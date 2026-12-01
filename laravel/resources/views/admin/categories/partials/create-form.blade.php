@@ -33,26 +33,6 @@
         <input type="hidden" name="form_context" value="create">
 
         <div>
-            <label for="category-name" class="mb-1.5 block text-sm font-medium text-gray-900">
-                Tên danh mục <span class="text-red-500">*</span>
-            </label>
-            <input
-                type="text"
-                id="category-name"
-                name="name"
-                value="{{ $createName }}"
-                required
-                maxlength="100"
-                autocomplete="off"
-                placeholder="Ví dụ: Giày đá bóng sân cỏ nhân tạo"
-                class="w-full rounded-lg border {{ $createErrors->has('name') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
-            >
-            @error('name')
-                <p class="mt-1 text-sm text-red-500">{{ $message }}</p>
-            @enderror
-        </div>
-
-        <div>
             <label for="category-parent-id" class="mb-1.5 block text-sm font-medium text-gray-900">
                 Danh mục cha <span class="text-red-500">*</span>
             </label>
@@ -65,7 +45,7 @@
             >
                 <option value="">-- Chọn danh mục cha --</option>
                 @foreach ($parentOptions as $option)
-                    <option value="{{ $option['id'] }}" @selected($createParentId !== '' && $createParentId === (string) $option['id'])>
+                    <option value="{{ $option['id'] }}" data-category-name="{{ $option['name'] }}" @selected($createParentId !== '' && $createParentId === (string) $option['id'])>
                         {{ $option['label'] }}
                     </option>
                 @endforeach
@@ -74,6 +54,30 @@
                 <p class="mt-1 text-sm text-amber-600">Chưa có danh mục cha đang hoạt động để tạo danh mục con.</p>
             @endif
             @error('parent_id')
+                <p class="mt-1 text-sm text-red-500">{{ $message }}</p>
+            @enderror
+        </div>
+
+        <div>
+            <label for="category-name" class="mb-1.5 block text-sm font-medium text-gray-900">
+                Tên danh mục <span class="text-red-500">*</span>
+            </label>
+            <input
+                type="text"
+                id="category-name"
+                name="name"
+                value="{{ $createName }}"
+                required
+                maxlength="100"
+                autocomplete="off"
+                aria-describedby="category-name-hint"
+                placeholder="Ví dụ: Giày đá bóng sân cỏ nhân tạo"
+                class="w-full rounded-lg border {{ $createErrors->has('name') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
+            >
+            <p id="category-name-hint" data-category-name-hint class="mt-1 text-xs text-gray-500">
+                Chọn danh mục cha để gợi ý tiền tố tên; bạn có thể chỉnh sửa tự do.
+            </p>
+            @error('name')
                 <p class="mt-1 text-sm text-red-500">{{ $message }}</p>
             @enderror
         </div>
