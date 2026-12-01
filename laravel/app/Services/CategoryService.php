@@ -218,9 +218,16 @@ public function getActiveChildrenByParentSlug(string $parentSlug, ?Collection $c
     public function updateCategory($id, array $data){
         return DB::transaction(function () use ($id, $data) {
             $category = Category::lockForUpdate()->findOrFail($id);
-            if ($category->parent_id === null && in_array($category->slug, ['giay', 'quan-ao'], true)
-                && ($data['status'] ?? $category->status) !== 'active') {
-                throw new \DomainException('Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.');
+            if ($category->parent_id === null && in_array($category->slug, ['giay', 'quan-ao'], true)) {
+                if (array_key_exists('slug', $data) && $data['slug'] !== $category->slug) {
+                    throw ValidationException::withMessages(['slug' => 'Không thể thay đổi slug của hai danh mục gốc Giày và Quần áo.']);
+                }
+                if (array_key_exists('parent_id', $data) && $data['parent_id'] !== null) {
+                    throw ValidationException::withMessages(['parent_id' => 'Hai danh mục gốc Giày và Quần áo không được có danh mục cha.']);
+                }
+                if (($data['status'] ?? $category->status) !== 'active') {
+                    throw new \DomainException('Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.');
+                }
             }
             if (array_key_exists('name', $data) || array_key_exists('parent_id', $data)) {
                 $name = $this->normalizeCategoryName($data['name'] ?? $category->name);
