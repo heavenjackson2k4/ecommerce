@@ -1,7 +1,17 @@
+@php
+    $createErrors = $errors->getBag('default');
+    $isCreateOldInput = old('form_context') === 'create';
+    $shouldOpenCreateDialog = $createErrors->any() && old('form_context') !== 'edit';
+    $createName = $isCreateOldInput && is_scalar(old('name')) ? (string) old('name') : '';
+    $createParentId = $isCreateOldInput && is_scalar(old('parent_id')) ? (string) old('parent_id') : '';
+    $createStatus = $isCreateOldInput && is_scalar(old('status')) ? (string) old('status') : 'active';
+    $createDescription = $isCreateOldInput && is_scalar(old('description')) ? (string) old('description') : '';
+@endphp
+
 <dialog
     id="create-category-dialog"
     aria-labelledby="create-category-title"
-    data-open-on-load="{{ $errors->any() ? 'true' : 'false' }}"
+    data-open-on-load="{{ $shouldOpenCreateDialog ? 'true' : 'false' }}"
     class="m-auto w-[calc(100%_-_2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-gray-200 bg-white p-0 text-left shadow-xl backdrop:bg-slate-900/50"
 >
     <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4">
@@ -20,6 +30,7 @@
 
     <form action="{{ route('admin.categories.store') }}" method="POST" data-category-create-form class="space-y-4 p-6">
         @csrf
+        <input type="hidden" name="form_context" value="create">
 
         <div>
             <label for="category-name" class="mb-1.5 block text-sm font-medium text-gray-900">
@@ -29,12 +40,12 @@
                 type="text"
                 id="category-name"
                 name="name"
-                value="{{ old('name') }}"
+                value="{{ $createName }}"
                 required
                 maxlength="100"
                 autocomplete="off"
                 placeholder="Ví dụ: Giày đá bóng sân cỏ nhân tạo"
-                class="w-full rounded-lg border {{ $errors->has('name') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
+                class="w-full rounded-lg border {{ $createErrors->has('name') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
             >
             @error('name')
                 <p class="mt-1 text-sm text-red-500">{{ $message }}</p>
@@ -50,11 +61,11 @@
                 name="parent_id"
                 required
                 @disabled(empty($parentOptions))
-                class="w-full max-w-full rounded-lg border {{ $errors->has('parent_id') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
+                class="w-full max-w-full rounded-lg border {{ $createErrors->has('parent_id') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
             >
                 <option value="">-- Chọn danh mục cha --</option>
                 @foreach ($parentOptions as $option)
-                    <option value="{{ $option['id'] }}" @selected((string) old('parent_id') === (string) $option['id'])>
+                    <option value="{{ $option['id'] }}" @selected($createParentId !== '' && $createParentId === (string) $option['id'])>
                         {{ $option['label'] }}
                     </option>
                 @endforeach
@@ -75,10 +86,10 @@
                 id="category-status"
                 name="status"
                 required
-                class="w-full rounded-lg border {{ $errors->has('status') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
+                class="w-full rounded-lg border {{ $createErrors->has('status') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
             >
-                <option value="active" @selected(old('status', 'active') === 'active')>Đang hoạt động</option>
-                <option value="inactive" @selected(old('status', 'active') === 'inactive')>Ngừng hoạt động</option>
+                <option value="active" @selected($createStatus === 'active')>Đang hoạt động</option>
+                <option value="inactive" @selected($createStatus === 'inactive')>Ngừng hoạt động</option>
             </select>
             @error('status')
                 <p class="mt-1 text-sm text-red-500">{{ $message }}</p>
@@ -93,9 +104,10 @@
                 id="category-description"
                 name="description"
                 rows="3"
+                maxlength="10000"
                 placeholder="Ghi chú ngắn về danh mục"
-                class="w-full rounded-lg border {{ $errors->has('description') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
-            >{{ old('description') }}</textarea>
+                class="w-full rounded-lg border {{ $createErrors->has('description') ? 'border-red-500' : 'border-gray-300' }} bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
+            >{{ $createDescription }}</textarea>
             @error('description')
                 <p class="mt-1 text-sm text-red-500">{{ $message }}</p>
             @enderror

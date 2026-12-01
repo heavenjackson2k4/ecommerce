@@ -26,13 +26,14 @@
 
     <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[640px] text-left text-sm">
+            <table class="w-full min-w-[720px] text-left text-sm">
                 <thead class="border-b border-gray-200 bg-gray-50">
                     <tr>
                         <th class="px-4 py-3 font-medium text-gray-500">Tên danh mục</th>
                         <th class="px-4 py-3 font-medium text-gray-500">Đường dẫn</th>
                         <th class="px-4 py-3 font-medium text-gray-500">Slug</th>
                         <th class="px-4 py-3 font-medium text-gray-500">Trạng thái</th>
+                        <th class="px-4 py-3 text-right font-medium text-gray-500">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200">
@@ -71,10 +72,29 @@
                                     </span>
                                 @endif
                             </td>
+                            <td class="px-4 py-3 align-top whitespace-nowrap text-right">
+                                <button
+                                    type="button"
+                                    data-open-edit-category-dialog
+                                    data-category-id="{{ $row['id'] }}"
+                                    data-category-name="{{ $row['name'] }}"
+                                    data-category-path="{{ $row['path'] }}"
+                                    data-description="{{ $row['description'] ?? '' }}"
+                                    data-status="{{ $row['status'] }}"
+                                    data-update-url="{{ route('admin.categories.update', $row['id']) }}"
+                                    aria-label="Chỉnh sửa {{ $row['name'] }}"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
+                                >
+                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 1 1 2.828 2.828L11.828 15H9v-2.828l8.586-8.586Z" />
+                                    </svg>
+                                    Chỉnh sửa
+                                </button>
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-4 py-10 text-center text-gray-500">
+                            <td colspan="5" class="px-4 py-10 text-center text-gray-500">
                                 Chưa có danh mục sản phẩm nào.
                             </td>
                         </tr>
@@ -86,4 +106,5 @@
 </div>
 
 @include('admin.categories.partials.create-form', ['parentOptions' => $parentOptions])
+@include('admin.categories.partials.edit-form', ['editingCategory' => $editingCategory])
 @endsection
