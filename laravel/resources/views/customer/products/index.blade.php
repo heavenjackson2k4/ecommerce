@@ -14,7 +14,7 @@
                 Bộ lọc ▼
             </button>
             <div id="filter-sidebar" class="hidden md:block">
-                @include('customer.partials.sidebar', ['categories' => $categories, 'selectedCategory' => $selectedCategory])
+                @include('customer.partials.sidebar', $categorySidebar)
             </div>
         </div>
 

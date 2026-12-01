@@ -1,4 +1,13 @@
-@props(['categories' => [], 'selectedCategory' => null])
+@props([
+    'categoryGroups' => collect(),
+    'rootCategories' => collect(),
+    'expandedCategoryIds' => [],
+    'categoryLabels' => [],
+    'sizeOptions' => [],
+    'selectedSizes' => [],
+    'selectedStudTypes' => [],
+    'selectedCategory' => null,
+])
 
 <aside class="bg-white rounded-lg shadow-sm p-4 space-y-6">
     <!-- Categories -->
@@ -10,34 +19,13 @@
                     Tất cả sản phẩm
                 </a>
             </li>
-            @php
-                $categoryGroups = collect($categories)->groupBy('parent_id');
-                $categoriesById = collect($categories)->keyBy('id');
-                $expandedCategoryIds = $categoryGroups->get('', collect())->pluck('id')->all();
-                $selectedNode = collect($categories)->firstWhere('slug', $selectedCategory);
-                if ($selectedNode && $selectedNode->parent_id) {
-                    $selectedNode = $categoriesById->get($selectedNode->parent_id);
-                }
-                while ($selectedNode && !in_array($selectedNode->id, $expandedCategoryIds, true)) {
-                    $expandedCategoryIds[] = $selectedNode->id;
-                    $selectedNode = $categoriesById->get($selectedNode->parent_id);
-                }
-                $shoeSizes = ['39','40','41','42','43','44','45'];
-                $clothSizes = ['XXS','XS','S','M','L','XL','XXL','XXXL'];
-                $sizeOptions = match ($selectedNode?->slug) {
-                    'giay' => $shoeSizes,
-                    'quan-ao' => $clothSizes,
-                    default => array_merge($shoeSizes, $clothSizes),
-                };
-                $selectedSizes = explode(',', (string) request('sizes', ''));
-                $selectedStudTypes = explode(',', (string) request('stud_types', ''));
-            @endphp
             @include('customer.partials.category-tree', [
-                'nodes' => $categoryGroups->get('', collect()),
+                'nodes' => $rootCategories,
                 'categoryGroups' => $categoryGroups,
                 'expandedCategoryIds' => $expandedCategoryIds,
+                'selectedCategory' => $selectedCategory,
+                'categoryLabels' => $categoryLabels,
                 'depth' => 0,
-                'parentName' => null,
             ])
         </ul>
     </div>
