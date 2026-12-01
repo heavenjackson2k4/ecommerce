@@ -40,6 +40,11 @@ return [
         'token' => env('FASTAPI_SERVICE_TOKEN'),
     ],
 
+    'admin_seed' => [
+        'email' => env('ADMIN_SEED_EMAIL'),
+        'password' => env('ADMIN_SEED_PASSWORD'),
+    ],
+
     'recommendation_broker' => [
         'host' => env('RABBITMQ_HOST', '127.0.0.1'),
         'port' => env('RABBITMQ_PORT', 5672),

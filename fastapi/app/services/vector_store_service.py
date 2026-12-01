@@ -1,4 +1,5 @@
 from typing import List, Dict, Any, Optional
+from urllib.parse import urlsplit, urlunsplit
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http import models as qdrant_models
 from app.config import get_settings
@@ -7,14 +8,36 @@ from app.utils.logger import logger
 settings = get_settings()
 
 
+def _build_qdrant_url(host: str, port: int, https: bool) -> str:
+    endpoint = host.strip().rstrip("/")
+
+    if "://" in endpoint:
+        parsed = urlsplit(endpoint)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("QDRANT_HOST must be a hostname or an HTTP(S) URL")
+        return endpoint
+
+    parsed = urlsplit(f"//{endpoint}")
+    if not parsed.hostname:
+        raise ValueError("QDRANT_HOST must be a hostname or an HTTP(S) URL")
+    if parsed.port is None:
+        netloc = f"{parsed.netloc}:{port}"
+    else:
+        netloc = parsed.netloc
+    scheme = "https" if https else "http"
+    return urlunsplit((scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+
+
 class VectorStoreService:
     """Quản lý collection và dữ liệu vector trên Qdrant."""
 
     def __init__(self):
         self.client = AsyncQdrantClient(
-            host=settings.QDRANT_HOST,
-            port=settings.QDRANT_PORT,
-            https=settings.QDRANT_HTTPS,
+            url=_build_qdrant_url(
+                settings.QDRANT_HOST,
+                settings.QDRANT_PORT,
+                settings.QDRANT_HTTPS,
+            ),
             api_key=settings.QDRANT_API_KEY or None,
         )
         self.collection = settings.QDRANT_COLLECTION

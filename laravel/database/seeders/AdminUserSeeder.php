@@ -10,20 +10,25 @@ class AdminUserSeeder extends Seeder
 {
     public function run(): void
     {
-        User::create([
-            'name' => 'Admin',
-            'email' => 'admin@example.com',
-            'phone' => '0987654321',
-            'password' => Hash::make('password'),
-            'role' => 'admin',
-        ]);
+        $password = config('services.admin_seed.password');
+        $email = config('services.admin_seed.email');
 
-        User::create([
-            'name' => 'Customer',
-            'email' => 'customer@example.com',
-            'phone' => '0123456789',
-            'password' => Hash::make('password'),
-            'role' => 'customer',
-        ]);
+        if (!is_string($password) || $password === '') {
+            throw new \RuntimeException('ADMIN_SEED_PASSWORD must be set before running AdminUserSeeder.');
+        }
+
+        if (!is_string($email) || $email === '') {
+            throw new \RuntimeException('ADMIN_SEED_EMAIL must be set before running AdminUserSeeder.');
+        }
+
+        User::updateOrCreate(
+            ['email' => $email],
+            [
+                'name' => 'Admin',
+                'phone' => '0987654321',
+                'password' => Hash::make($password),
+                'role' => 'admin',
+            ],
+        );
     }
 }
