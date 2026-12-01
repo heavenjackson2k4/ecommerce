@@ -10,7 +10,6 @@
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 class="text-2xl font-bold text-gray-900">Danh mục sản phẩm</h1>
-            <p class="mt-1 text-sm text-gray-600">Sắp xếp danh mục Giày và Quần áo để nhập sản phẩm.</p>
         </div>
         <button
             type="button"
@@ -33,7 +32,7 @@
                         <th class="px-4 py-3 font-medium text-gray-500">Đường dẫn</th>
                         <th class="px-4 py-3 font-medium text-gray-500">Slug</th>
                         <th class="px-4 py-3 font-medium text-gray-500">Trạng thái</th>
-                        <th class="px-4 py-3 text-right font-medium text-gray-500">Thao tác</th>
+                        <th class="w-24 px-4 py-3 text-center font-medium text-gray-500 whitespace-nowrap">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200">
@@ -72,7 +71,7 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 align-top whitespace-nowrap text-right">
+                            <td class="w-24 px-4 py-3 align-middle whitespace-nowrap text-center">
                                 <button
                                     type="button"
                                     data-open-edit-category-dialog
@@ -83,12 +82,12 @@
                                     data-status="{{ $row['status'] }}"
                                     data-update-url="{{ route('admin.categories.update', $row['id']) }}"
                                     aria-label="Chỉnh sửa {{ $row['name'] }}"
-                                    class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
+                                    title="Chỉnh sửa {{ $row['name'] }}"
+                                    class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 transition hover:bg-gray-50 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
                                 >
-                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 1 1 2.828 2.828L11.828 15H9v-2.828l8.586-8.586Z" />
                                     </svg>
-                                    Chỉnh sửa
                                 </button>
                             </td>
                         </tr>
