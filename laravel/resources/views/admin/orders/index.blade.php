@@ -74,7 +74,67 @@
         Hiển thị <span class="font-medium text-gray-900">{{ $orders instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator ? $orders->total() : $orders->count() }}</span> đơn hàng
     </p>
 
-    <div class="bg-white rounded-lg shadow-sm overflow-hidden">
+    <section class="space-y-3 lg:hidden" aria-label="Danh sách đơn hàng">
+        @forelse($orders as $order)
+            <article aria-label="Đơn hàng {{ $order->order_code }}" class="min-w-0 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-gray-100 pb-3">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-medium text-gray-500">Mã đơn hàng</p>
+                        <h2 class="mt-0.5 text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">{{ $order->order_code }}</h2>
+                    </div>
+                    <div class="max-w-full shrink-0">
+                        <x-admin.order-status :order="$order" />
+                    </div>
+                </div>
+
+                <dl class="mt-3 space-y-2.5 text-sm">
+                    <div class="flex items-start justify-between gap-3">
+                        <dt class="inline-flex shrink-0 items-center gap-1.5 text-gray-500">
+                            <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+                            </svg>
+                            <span>Khách hàng</span>
+                        </dt>
+                        <dd class="min-w-0 flex-1 text-right">
+                            <div class="font-medium text-gray-900 [overflow-wrap:anywhere]">{{ $order->customer_name }}</div>
+                            <div class="mt-0.5 text-gray-500 [overflow-wrap:anywhere]">{{ $order->customer_phone }}</div>
+                        </dd>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3">
+                        <dt class="inline-flex shrink-0 items-center gap-1.5 text-gray-500">
+                            <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+                            </svg>
+                            <span>Ngày đặt</span>
+                        </dt>
+                        <dd class="min-w-0 flex-1 text-right text-gray-700 [overflow-wrap:anywhere]">{{ $order->created_at->format('d/m/Y H:i') }}</dd>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 border-t border-gray-100 pt-2.5">
+                        <dt class="shrink-0 font-medium text-gray-600">Tổng tiền</dt>
+                        <dd class="min-w-0 flex-1 text-right text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">{{ number_format($order->total_amount, 0, ',', '.') }} ₫</dd>
+                    </div>
+                </dl>
+
+                <div class="mt-4">
+                    <a href="{{ route('admin.orders.show', $order->id) }}" aria-label="Xem chi tiết đơn hàng {{ $order->order_code }}" class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900">
+                        <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12 18 18.75 12 18.75 2.25 12 2.25 12Z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                        </svg>
+                        Xem chi tiết
+                    </a>
+                </div>
+            </article>
+        @empty
+            <div class="rounded-xl border border-gray-200 bg-white px-4 py-8 text-center text-sm text-gray-500 shadow-sm">
+                Chưa có đơn hàng nào.
+            </div>
+        @endforelse
+    </section>
+
+    <div class="hidden lg:block bg-white rounded-lg shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[720px]">
                 <thead class="bg-gray-50 border-b">
