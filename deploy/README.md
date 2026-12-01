@@ -11,7 +11,7 @@ This Compose setup runs Laravel, FastAPI, MySQL, Redis, and RabbitMQ on one VPS.
 5. From the repository root, copy `.env.production.example` to `.env.production`, `deploy/laravel.env.production.example` to `deploy/laravel.env.production`, and `deploy/fastapi.env.production.example` to `deploy/fastapi.env.production`. Set restrictive permissions on these files and keep them out of version control.
 6. Replace every example value. Generate database, Redis, RabbitMQ, Laravel-to-FastAPI, Reverb, and Laravel application keys on the VPS. Use alphanumeric Compose passwords (for example `openssl rand -hex 32`) so the MySQL initialization script can safely create the recommendation account.
 7. Set `APP_DOMAIN` and `APP_URL` to the registered domain. Use the same `REVERB_APP_KEY` in the Laravel environment file and `VITE_REVERB_APP_KEY` in `.env.production`; set matching Reverb domain, secret, and allowed origin.
-8. Configure the external Qdrant host, API key, HTTPS, and port, plus `GEMINI_API_KEY` and `CLOUDINARY_URL`. Do not send these secrets through chat or commit them.
+8. Configure the external Qdrant host, API key, HTTPS, and port, plus `GEMINI_API_KEY` and the Cloudinary credentials/preset listed below. Do not send these secrets through chat or commit them.
 
 ### Install Docker on Ubuntu 24.04
 
@@ -120,6 +120,39 @@ FastAPI supports Redis username/password and TLS (`REDIS_SSL`); this same-VPS se
 FastAPI uses the Gemini Developer API for chat ranking and embeddings. Set `GEMINI_API_KEY` and use the Gemini model names in the FastAPI environment file. Gemini embeddings are stored in the `products_gemini` Qdrant collection by default; do not mix vectors created by a different embedding model in the same collection. After changing embedding models, re-sync products to generate new vectors.
 
 Laravel calls FastAPI over the internal service URL with the `X-Service-Token` header. Set the same strong random value in Laravel's `FASTAPI_SERVICE_TOKEN` and FastAPI's `SERVICE_API_TOKEN`; do not expose this token to browser code. In Compose, use `http://fastapi:8001` for Laravel's base URL. On local development, use `http://127.0.0.1:8001`.
+
+### Configure Cloudinary
+
+In the Cloudinary Console, copy the product environment's **Cloud name**, **API Key**, and **API Secret** from the account details/API Keys page. Create an upload preset under **Settings → Upload → Upload presets** and set its signing mode to **Signed** because Laravel uploads through the server-side SDK. Use a separate Cloudinary environment/preset for production if you need isolation from development.
+
+On the VPS, set these values in `deploy/laravel.env.production`:
+
+```dotenv
+CLOUDINARY_CLOUD_NAME=<cloud-name>
+CLOUDINARY_API_KEY=<api-key>
+CLOUDINARY_API_SECRET=<api-secret>
+CLOUDINARY_UPLOAD_PRESET=<signed-upload-preset-name>
+CLOUDINARY_URL=
+```
+
+`CLOUDINARY_URL` is optional. Leave it empty when using the four individual settings above; if provided, it takes precedence and must be a valid `cloudinary://API_KEY:API_SECRET@CLOUD_NAME` URL. Keep the API secret server-side only; never put it in `VITE_*`, frontend code, or a browser upload configuration. Laravel reads the upload preset from cached Laravel config, so do not read it directly from `env()` in application code.
+
+For an existing VPS deployment, commit and push the code changes, then edit `deploy/laravel.env.production` on the VPS and set the Cloudinary values there. If switching from an old `CLOUDINARY_URL` to the separate credentials, clear the old URL so it does not override them. Validate the Compose files and rebuild the Laravel runtime and Nginx images sequentially:
+
+```sh
+cd /opt/ecommerce
+git pull --ff-only origin main
+nano deploy/laravel.env.production
+
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml config --quiet
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml build laravel
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml build laravel-web
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml up -d --force-recreate laravel laravel-web laravel-worker laravel-scheduler laravel-reverb
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml ps -a
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.ip.yml logs --tail=100 laravel laravel-web
+```
+
+Test an image upload in the admin UI. Do not print or paste the env file into terminal output, logs, or chat. For an env-only update after the code is already deployed, skip `git pull` and image builds, then recreate the Laravel services so they receive the changed env values.
 
 ## Recommendation event workflow
 
