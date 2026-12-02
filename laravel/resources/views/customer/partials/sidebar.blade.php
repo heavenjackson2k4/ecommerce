@@ -1,4 +1,13 @@
-@props(['categories' => [], 'selectedCategory' => null])
+@props([
+    'categoryGroups' => collect(),
+    'rootCategories' => collect(),
+    'expandedCategoryIds' => [],
+    'categoryLabels' => [],
+    'sizeOptions' => [],
+    'selectedSizes' => [],
+    'selectedStudTypes' => [],
+    'selectedCategory' => null,
+])
 
 <aside class="bg-white rounded-lg shadow-sm p-4 space-y-6">
     <!-- Categories -->
@@ -10,14 +19,14 @@
                     Tất cả sản phẩm
                 </a>
             </li>
-            @foreach($categories as $category)
-                <li>
-                    <a href="{{ route('products.index', ['category' => $category->slug]) }}" 
-                       class="{{ request('category') == $category->slug ? 'text-black font-medium' : 'text-gray-600 hover:text-black' }}">
-                        {{ $category->name }}
-                    </a>
-                </li>
-            @endforeach
+            @include('customer.partials.category-tree', [
+                'nodes' => $rootCategories,
+                'categoryGroups' => $categoryGroups,
+                'expandedCategoryIds' => $expandedCategoryIds,
+                'selectedCategory' => $selectedCategory,
+                'categoryLabels' => $categoryLabels,
+                'depth' => 0,
+            ])
         </ul>
     </div>
 
@@ -26,23 +35,23 @@
         <h3 class="font-semibold text-gray-900 mb-3 text-sm sm:text-base">Khoảng giá</h3>
         <div class="space-y-2 text-sm">
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="" class="text-black" checked>
+                <input type="radio" name="price_range" value="" class="text-black" @checked(!request('price'))>
                 <span class="text-gray-600">Tất cả</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="0-500000" class="text-black">
+                <input type="radio" name="price_range" value="0-500000" class="text-black" @checked(request('price') === '0-500000')>
                 <span class="text-gray-600">Dưới 500.000 ₫</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="500000-1000000" class="text-black">
+                <input type="radio" name="price_range" value="500000-1000000" class="text-black" @checked(request('price') === '500000-1000000')>
                 <span class="text-gray-600">500.000 - 1.000.000 ₫</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="1000000-2000000" class="text-black">
+                <input type="radio" name="price_range" value="1000000-2000000" class="text-black" @checked(request('price') === '1000000-2000000')>
                 <span class="text-gray-600">1.000.000 - 2.000.000 ₫</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer">
-                <input type="radio" name="price_range" value="2000000+" class="text-black">
+                <input type="radio" name="price_range" value="2000000+" class="text-black" @checked(request('price') === '2000000+')>
                 <span class="text-gray-600">Trên 2.000.000 ₫</span>
             </label>
         </div>
@@ -52,10 +61,10 @@
     <div>
         <h3 class="font-semibold text-gray-900 mb-3 text-sm sm:text-base">Size</h3>
         <div class="grid grid-cols-4 gap-2 text-sm">
-            @foreach(['39','40','41','42','43','44','45'] as $size)
-                <label class="flex items-center justify-center border border-gray-300 rounded-lg py-1.5 hover:bg-gray-50 cursor-pointer">
-                    <input type="checkbox" name="sizes[]" value="{{ $size }}" class="hidden peer">
-                    <span class="peer-checked:text-black text-gray-600">{{ $size }}</span>
+            @foreach($sizeOptions as $size)
+                <label class="relative block cursor-pointer">
+                    <input type="checkbox" name="sizes[]" value="{{ $size }}" class="sr-only peer" @checked(in_array($size, $selectedSizes, true))>
+                    <span class="flex items-center justify-center rounded-lg border border-gray-300 py-1.5 text-gray-600 transition-colors hover:bg-gray-50 peer-checked:border-black peer-checked:bg-black peer-checked:text-white peer-checked:font-semibold peer-checked:hover:bg-gray-800 peer-focus-visible:ring-2 peer-focus-visible:ring-gray-400 peer-focus-visible:ring-offset-2">{{ $size }}</span>
                 </label>
             @endforeach
         </div>
@@ -66,9 +75,9 @@
         <h3 class="font-semibold text-gray-900 mb-3 text-sm sm:text-base">Loại đinh</h3>
         <div class="grid grid-cols-3 gap-2 text-sm">
             @foreach(['TF','FG','AG','IC','SG'] as $type)
-                <label class="flex items-center justify-center border border-gray-300 rounded-lg py-1.5 hover:bg-gray-50 cursor-pointer">
-                    <input type="checkbox" name="stud_types[]" value="{{ $type }}" class="hidden peer">
-                    <span class="peer-checked:text-black text-gray-600">{{ $type }}</span>
+                <label class="relative block cursor-pointer">
+                    <input type="checkbox" name="stud_types[]" value="{{ $type }}" class="sr-only peer" @checked(in_array($type, $selectedStudTypes, true))>
+                    <span class="flex items-center justify-center rounded-lg border border-gray-300 py-1.5 text-gray-600 transition-colors hover:bg-gray-50 peer-checked:border-black peer-checked:bg-black peer-checked:text-white peer-checked:font-semibold peer-checked:hover:bg-gray-800 peer-focus-visible:ring-2 peer-focus-visible:ring-gray-400 peer-focus-visible:ring-offset-2">{{ $type }}</span>
                 </label>
             @endforeach
         </div>

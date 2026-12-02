@@ -38,7 +38,7 @@
         </a>
 
         <!-- Nhập sản phẩm (có sub) -->
-        <details class="group" @if(request()->routeIs('admin.nhap-*')) open @endif>
+        <details class="group" @if(request()->routeIs('admin.nhap-*', 'admin.categories.*')) open @endif>
             <summary class="flex min-h-11 w-full cursor-pointer list-none items-center justify-between rounded-lg px-4 py-2 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 lg:min-h-0">
                 <div class="flex items-center">
                     <svg class="w-5 h-5 mr-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -51,6 +51,9 @@
                 </svg>
             </summary>
             <div class="ml-6 mt-1 space-y-1">
+                <a href="{{ route('admin.categories.index') }}" class="flex min-h-11 items-center px-4 py-2 rounded-lg hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 lg:block lg:min-h-0 {{ request()->routeIs('admin.categories.*') ? 'bg-gray-100 font-semibold' : '' }}">
+                    Danh mục sản phẩm
+                </a>
                 <a href="{{ route('admin.nhap-quan-ao') }}" class="flex min-h-11 items-center px-4 py-2 rounded-lg hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 lg:block lg:min-h-0 {{ request()->routeIs('admin.nhap-quan-ao') ? 'bg-gray-100' : '' }}">
                     Nhập quần áo
                 </a>

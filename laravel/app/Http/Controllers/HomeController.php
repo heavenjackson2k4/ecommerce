@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\CategoryService;
 use App\Services\WishlistService;
 
 class HomeController extends Controller
 {
-    public function __construct(protected WishlistService $wishlistService)
+    public function __construct(
+        protected WishlistService $wishlistService,
+        protected CategoryService $categoryService,
+    )
     {
     }
 
@@ -19,7 +23,7 @@ class HomeController extends Controller
             Product::where('status', 'active'),
             $user
         )
-            ->with(['shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
+            ->with(['category', 'shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
             ->orderBy('created_at', 'desc')
             ->limit(8)
             ->get();
@@ -28,12 +32,12 @@ class HomeController extends Controller
             Product::where('status', 'active'),
             $user
         )
-            ->with(['shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
+            ->with(['category', 'shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
             ->orderBy('created_at', 'desc')
             ->limit(8)
             ->get();
 
-        $categories = Category::where('status', 'active')->get();
+        $categories = $this->categoryService->getActiveCategories(Category::where('status', 'active')->get());
 
         return view('customer.home', compact('newProducts', 'popularProducts', 'categories'));
     }

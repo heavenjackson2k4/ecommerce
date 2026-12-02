@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
-use App\Models\Category;
 use App\Models\Product;
+use App\Services\CategoryService;
 use App\Services\RecommendationEventService;
 use App\Services\RecommendationService;
 use App\Services\WishlistService;
@@ -13,15 +13,18 @@ use Illuminate\Http\Request;
 class ProductController extends Controller
 {
     protected WishlistService $wishlistService;
+    protected CategoryService $categoryService;
     protected RecommendationService $recommendationService;
     protected RecommendationEventService $eventService;
 
     public function __construct(
         WishlistService $wishlistService,
+        CategoryService $categoryService,
         RecommendationService $recommendationService,
         RecommendationEventService $eventService,
     ) {
         $this->wishlistService = $wishlistService;
+        $this->categoryService = $categoryService;
         $this->recommendationService = $recommendationService;
         $this->eventService = $eventService;
     }
@@ -33,11 +36,15 @@ class ProductController extends Controller
             $request->user()
         );
 
-        if ($request->has('category')) {
-            $category = Category::where('slug', $request->category)->first();
-            if ($category) {
-                $query->where('category_id', $category->id);
-            }
+        $categories = $this->categoryService->getActiveCategories();
+        if ($request->filled('category')) {
+            $category = $categories->firstWhere('slug', $request->category);
+            abort_unless($category, 404);
+            $categoryIds = $this->categoryService
+                ->getActiveChildrenByParentSlug($category->slug, $categories)
+                ->pluck('id');
+            $categoryIds->push($category->id);
+            $query->whereIn('category_id', $categoryIds);
         }
 
         if ($request->has('price')) {
@@ -50,17 +57,31 @@ class ProductController extends Controller
             }
         }
 
-        if ($request->has('sizes')) {
-            $sizes = explode(',', $request->sizes);
-            $query->whereHas('variants', function ($q) use ($sizes) {
-                $q->whereIn('size', $sizes);
-            });
-        }
-
-        if ($request->has('stud_types')) {
-            $studTypes = explode(',', $request->stud_types);
-            $query->whereHas('shoesVariants', function ($q) use ($studTypes) {
-                $q->whereIn('stud_type', $studTypes);
+        $sizes = $request->filled('sizes') ? explode(',', $request->sizes) : [];
+        $studTypes = $request->filled('stud_types') ? explode(',', $request->stud_types) : [];
+        if ($sizes || $studTypes) {
+            $query->where(function ($q) use ($sizes, $studTypes) {
+                $q->where(function ($q) use ($sizes, $studTypes) {
+                    $q->where('product_type', 'SHOE')
+                        ->whereHas('shoesVariants', function ($q) use ($sizes, $studTypes) {
+                            $q->where('status', 'active')->where('quantity', '>', 0);
+                            if ($sizes) {
+                                $q->whereIn('size', $sizes);
+                            }
+                            if ($studTypes) {
+                                $q->whereIn('stud_type', $studTypes);
+                            }
+                        });
+                });
+                if ($sizes && !$studTypes) {
+                    $q->orWhere(function ($q) use ($sizes) {
+                        $q->where('product_type', 'CLOTH')
+                            ->whereHas('clothesVariants', function ($q) use ($sizes) {
+                                $q->whereIn('size', $sizes)
+                                    ->where('status', 'active')->where('quantity', '>', 0);
+                            });
+                    });
+                }
             });
         }
 
@@ -77,8 +98,9 @@ class ProductController extends Controller
         }
 
         $products = $query
-            ->with(['shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
-            ->paginate(12);
+            ->orderBy('id', 'desc')
+            ->with(['category', 'shoe.images', 'cloth.images', 'shoesVariants', 'clothesVariants'])
+            ->paginate(12)->withQueryString();
         if (filled($request->input('search'))) {
             $this->eventService->record(
                 $request,
@@ -92,10 +114,14 @@ class ProductController extends Controller
                 $request->user()?->isCustomer() ? (int) $request->user()->id : null,
             );
         }
-        $categories = Category::where('status', 'active')->get();
         $selectedCategory = $request->category;
+        $categorySidebar = $this->categoryService->getCategorySidebarData(
+            $categories,
+            $selectedCategory,
+            $request->only(['sizes', 'stud_types'])
+        );
 
-        return view('customer.products.index', compact('products', 'categories', 'selectedCategory'));
+        return view('customer.products.index', compact('products', 'categories', 'selectedCategory', 'categorySidebar'));
     }
 
     public function show(Request $request, $slug)
