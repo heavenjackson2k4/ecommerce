@@ -13,7 +13,7 @@
         @keydown.tab="closeProductStatusMenu()"
         class="fixed z-[55] space-y-1 rounded-xl border border-gray-400 bg-white p-1.5 shadow-lg"
         role="listbox"
-        :aria-labelledby="productStatusMenuProductId !== null ? 'product-status-' + productStatusMenuProductId : null"
+        :aria-labelledby="productStatusMenuTrigger?.id || null"
     >
         @foreach($productStatuses as $status => $label)
             <button
