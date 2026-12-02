@@ -25,42 +25,59 @@ class CategoryController extends Controller
             ? collect($data['categoryRows'])->firstWhere('id', (int) $editingCategoryId)
             : null;
 
+        $creatingParentId = $request->old('parent_id');
+        $data['creatingParent'] = $request->old('form_context') === 'create' && $request->old('creation_type') === 'child' && is_scalar($creatingParentId)
+            ? collect($data['categoryRows'])->firstWhere('id', (int) $creatingParentId)
+            : null;
+
         return view('admin.categories.index', $data);
     }
 
     public function storeFromForm(Request $request)
     {
         $request->merge(['form_context' => 'create']);
-        if (is_string($request->input('name'))) {
-            $request->merge(['name' => $this->categoryService->normalizeCategoryName($request->input('name'))]);
+        $entries = $request->input('entries');
+        if (is_array($entries)) {
+            $entries = array_values($entries);
+            foreach ($entries as &$entry) {
+                if (is_array($entry) && is_string($entry['name'] ?? null)) {
+                    $entry['name'] = $this->categoryService->normalizeCategoryName($entry['name']);
+                }
+            }
+            unset($entry);
+            $request->merge(['entries' => $entries]);
         }
-        $data = $this->categoryService->getCategoryManagementData();
+
         $validated = $request->validate([
-            'name' => 'required|string|max:100',
-            'parent_id' => ['required', 'integer', Rule::in(array_column($data['parentOptions'], 'id'))],
-            'description' => 'nullable|string|max:10000',
-            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'creation_type' => ['required', Rule::in(['root', 'child'])],
+            'parent_id' => ['nullable', 'required_if:creation_type,child', 'prohibited_if:creation_type,root', 'integer', Rule::exists('categories', 'id')],
+            'entries' => ['required', 'array', 'min:1', 'max:' . ($request->input('creation_type') === 'root' ? 1 : 20)],
+            'entries.*' => 'required|array:name,status,description',
+            'entries.*.name' => 'required|string|max:100',
+            'entries.*.status' => ['required', Rule::in(['active', 'inactive'])],
+            'entries.*.description' => 'nullable|string|max:10000',
         ], [
-            'name.required' => 'Vui lòng nhập tên danh mục.',
-            'name.max' => 'Tên danh mục không được vượt quá 100 ký tự.',
-            'parent_id.required' => 'Vui lòng chọn danh mục cha.',
-            'parent_id.in' => 'Danh mục cha phải đang hoạt động và thuộc Giày hoặc Quần áo.',
-            'description.max' => 'Mô tả không được vượt quá 10.000 ký tự.',
-            'status.in' => 'Trạng thái danh mục không hợp lệ.',
+            'creation_type.required' => 'Vui lòng chọn cách thêm danh mục.',
+            'creation_type.in' => 'Cách thêm danh mục không hợp lệ.',
+            'parent_id.required_if' => 'Vui lòng mở lại nút thêm con tại danh mục cha.',
+            'parent_id.prohibited_if' => 'Danh mục gốc không được có danh mục cha.',
+            'parent_id.exists' => 'Danh mục cha không còn tồn tại. Vui lòng tải lại trang.',
+            'entries.required' => 'Vui lòng nhập ít nhất một danh mục.',
+            'entries.max' => 'Mỗi lần được thêm một danh mục gốc hoặc tối đa 20 danh mục con.',
+            'entries.*.name.required' => 'Vui lòng nhập tên danh mục.',
+            'entries.*.name.max' => 'Tên danh mục không được vượt quá 100 ký tự.',
+            'entries.*.status.in' => 'Trạng thái danh mục không hợp lệ.',
+            'entries.*.description.max' => 'Mô tả không được vượt quá 10.000 ký tự.',
         ]);
 
-        $parent = collect($data['parentOptions'])->firstWhere('id', (int) $validated['parent_id']);
-        if (mb_strtolower($validated['name']) === mb_strtolower($this->categoryService->normalizeCategoryName($parent['name']))) {
-            throw ValidationException::withMessages(['name' => 'Vui lòng nhập tên riêng cho danh mục con, khác với tên danh mục cha.']);
-        }
-
         try {
-            $this->categoryService->createCategoryFromForm($validated);
+            $count = $this->categoryService->createCategoriesFromForm($validated);
         } catch (\DomainException $e) {
-            throw ValidationException::withMessages(['name' => $e->getMessage()]);
+            throw ValidationException::withMessages(['entries' => $e->getMessage()]);
         }
 
-        return redirect()->route('admin.categories.index')->with('success', 'Thêm danh mục thành công.');
+        return redirect()->route('admin.categories.index')
+            ->with('success', $count === 1 ? 'Thêm danh mục thành công.' : "Đã thêm {$count} danh mục thành công.");
     }
 
     public function updateFromForm(Request $request, int $id)

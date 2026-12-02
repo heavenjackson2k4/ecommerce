@@ -5,7 +5,7 @@
     $editAction = $editingCategory !== null ? route('admin.categories.update', $editingCategory['id']) : '';
     $editCategoryName = $editingCategory['name'] ?? '';
     $editCategoryPath = $editingCategory['path'] ?? '';
-    $editIsRoot = (bool) ($editingCategory['is_root'] ?? false);
+    $editIsRoot = (bool) ($editingCategory['is_protected_root'] ?? false);
     $editAncestorsActive = (bool) ($editingCategory['ancestors_active'] ?? true);
     $isInheritedInactive = !$editIsRoot && !$editAncestorsActive;
     $showEditAncestorNote = $isInheritedInactive;

@@ -27,15 +27,14 @@ class CategoryService{
             ->get();
         $children = $categories->groupBy('parent_id');
         $categoryRows = [];
+        $categorySections = [];
         $parentOptions = [];
         $visited = [];
 
-        foreach (['giay', 'quan-ao'] as $rootSlug) {
-            $root = $categories->firstWhere('slug', $rootSlug);
-            if (!$root || $root->parent_id !== null) {
-                continue;
-            }
+        foreach ($children->get('', collect()) as $root) {
+            $rootSlug = $root->slug;
 
+            $sectionRows = [];
             $pending = [[$root, 0, '', true]];
             while ($pending) {
                 [$category, $depth, $parentPath, $ancestorsActive] = array_pop($pending);
@@ -46,7 +45,7 @@ class CategoryService{
                 $visited[$category->id] = true;
                 $path = $parentPath === '' ? $category->name : $parentPath . ' / ' . $category->name;
                 $available = $ancestorsActive && $category->status === 'active';
-                $categoryRows[] = [
+                $row = [
                     'id' => $category->id,
                     'name' => $category->name,
                     'slug' => $category->slug,
@@ -55,10 +54,13 @@ class CategoryService{
                     'effective_status' => $available ? 'active' : 'inactive',
                     'ancestors_active' => $ancestorsActive,
                     'is_root' => $depth === 0,
+                    'is_protected_root' => $depth === 0 && in_array($rootSlug, ['giay', 'quan-ao'], true),
                     'path' => $path,
                     'depth' => $depth,
                     'root_slug' => $rootSlug,
                 ];
+                $categoryRows[] = $row;
+                $sectionRows[] = $row;
                 if ($available) {
                     $parentOptions[] = ['id' => $category->id, 'name' => $category->name, 'label' => $path, 'root_slug' => $rootSlug];
                 }
@@ -67,9 +69,10 @@ class CategoryService{
                     $pending[] = [$child, $depth + 1, $path, $available];
                 }
             }
+            $categorySections[] = ['root' => $sectionRows[0], 'rows' => $sectionRows];
         }
 
-        return compact('categoryRows', 'parentOptions');
+        return compact('categoryRows', 'categorySections', 'parentOptions');
     }
 
     public function getCategorySidebarData(Collection $categories, ?string $selectedCategory, array $filters = []): array
@@ -123,22 +126,109 @@ class CategoryService{
         return \Normalizer::normalize($name, \Normalizer::FORM_C) ?: $name;
     }
 
-    public function createCategoryFromForm(array $data)
+    public function createCategoriesFromForm(array $data): int
     {
-        $baseSlug = Str::substr(Str::slug($data['name']) ?: 'danh-muc', 0, 85);
-        $existingSlugs = Category::query()->where('slug', 'like', $baseSlug . '%')->pluck('slug')->all();
-        $slug = $baseSlug;
-        $suffix = 2;
-        while (in_array($slug, $existingSlugs, true)) {
-            $slug = $baseSlug . '-' . $suffix++;
+        $parentId = $data['creation_type'] === 'child' ? (int) $data['parent_id'] : null;
+
+        try {
+            return DB::transaction(function () use ($data, $parentId) {
+                $parent = $parentId !== null ? $this->lockActiveParentForCreation($parentId) : null;
+                $existingNames = Category::where('parent_id', $parentId)
+                    ->orderBy('id')->lockForUpdate()->pluck('name');
+                $names = [];
+                foreach ($existingNames as $name) {
+                    $names[mb_strtolower($this->normalizeCategoryName($name))] = true;
+                }
+
+                $entries = [];
+                foreach ($data['entries'] as $index => $entry) {
+                    $name = $this->normalizeCategoryName($entry['name']);
+                    $key = mb_strtolower($name);
+                    if ($parent && $key === mb_strtolower($this->normalizeCategoryName($parent->name))) {
+                        throw ValidationException::withMessages(["entries.{$index}.name" => 'Vui lòng nhập tên riêng cho danh mục con, khác với tên danh mục cha.']);
+                    }
+                    if (isset($names[$key])) {
+                        throw ValidationException::withMessages(["entries.{$index}.name" => 'Tên danh mục đã tồn tại trong danh mục cha này hoặc bị trùng trong danh sách vừa nhập.']);
+                    }
+                    $names[$key] = true;
+                    $baseSlug = Str::substr(Str::slug($name) ?: 'danh-muc', 0, 85);
+                    if ($parentId === null && in_array($baseSlug, ['giay', 'quan-ao'], true) && $entry['status'] !== 'active') {
+                        throw ValidationException::withMessages(["entries.{$index}.status" => 'Hai danh mục gốc Giày và Quần áo phải luôn hoạt động.']);
+                    }
+                    $entries[] = ['name' => $name, 'base_slug' => $baseSlug, 'status' => $entry['status'], 'description' => $entry['description'] ?? null];
+                }
+
+                $baseSlugs = array_values(array_unique(array_column($entries, 'base_slug')));
+                $existingSlugs = Category::query()->where(function ($query) use ($baseSlugs) {
+                    foreach ($baseSlugs as $baseSlug) {
+                        $query->orWhere('slug', 'like', $baseSlug . '%');
+                    }
+                })->pluck('slug')->all();
+                $usedSlugs = array_fill_keys($existingSlugs, true);
+                if ($parentId !== null) {
+                    $usedSlugs['giay'] = true;
+                    $usedSlugs['quan-ao'] = true;
+                }
+
+                $rows = [];
+                $now = now();
+                foreach ($entries as $index => $entry) {
+                    $slug = $entry['base_slug'];
+                    if ($parentId === null && in_array($slug, ['giay', 'quan-ao'], true) && isset($usedSlugs[$slug])) {
+                        throw ValidationException::withMessages(["entries.{$index}.name" => 'Nhóm Giày hoặc Quần áo đã tồn tại. Vui lòng sử dụng danh mục đã có.']);
+                    }
+                    $suffix = 2;
+                    while (isset($usedSlugs[$slug])) {
+                        $slug = $entry['base_slug'] . '-' . $suffix++;
+                    }
+                    $usedSlugs[$slug] = true;
+                    $rows[] = ['parent_id' => $parentId, 'name' => $entry['name'], 'slug' => $slug, 'status' => $entry['status'], 'description' => $entry['description'], 'created_at' => $now, 'updated_at' => $now];
+                }
+
+                Category::insert($rows);
+                return count($rows);
+            }, 3);
+        } catch (UniqueConstraintViolationException $e) {
+            throw new \DomainException('Một danh mục cùng tên vừa được tạo. Vui lòng tải lại trang và thử lại.', 0, $e);
+        }
+    }
+
+    private function lockActiveParentForCreation(int $parentId): Category
+    {
+        $categories = Category::query()->get(['id', 'parent_id', 'name', 'status'])->keyBy('id');
+        $ancestorIds = [];
+        $category = $categories->get($parentId);
+        if (!$category) {
+            throw ValidationException::withMessages(['parent_id' => 'Danh mục cha không còn tồn tại. Vui lòng tải lại trang.']);
         }
 
-        $data['slug'] = $slug;
-        try {
-            return $this->createCategory($data);
-        } catch (UniqueConstraintViolationException $e) {
-            throw new \DomainException('Danh mục cùng tên vừa được tạo. Vui lòng thử lại.', 0, $e);
+        while ($category) {
+            if (isset($ancestorIds[$category->id])) {
+                throw ValidationException::withMessages(['parent_id' => 'Nhánh danh mục không hợp lệ. Vui lòng kiểm tra lại.']);
+            }
+            $ancestorIds[$category->id] = $category->id;
+            if ($category->parent_id === null) {
+                break;
+            }
+            $category = $categories->get($category->parent_id);
+            if (!$category) {
+                throw ValidationException::withMessages(['parent_id' => 'Nhánh danh mục không đầy đủ. Vui lòng tải lại trang.']);
+            }
         }
+
+        $locked = Category::whereKey(array_values($ancestorIds))->orderBy('id')
+            ->lockForUpdate()->get(['id', 'parent_id', 'name', 'status'])->keyBy('id');
+        foreach ($ancestorIds as $id) {
+            $current = $locked->get($id);
+            if (!$current || $current->parent_id !== $categories->get($id)->parent_id || $current->name !== $categories->get($id)->name) {
+                throw ValidationException::withMessages(['parent_id' => 'Danh mục cha vừa thay đổi. Vui lòng tải lại trang và thử lại.']);
+            }
+            if ($current->status !== 'active') {
+                throw ValidationException::withMessages(['parent_id' => 'Danh mục cha và các danh mục cấp trên phải đang hoạt động để thêm danh mục con.']);
+            }
+        }
+
+        return $locked->get($parentId);
     }
 
     public function updateCategoryFromForm(int $id, array $data)
